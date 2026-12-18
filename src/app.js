@@ -143,7 +143,7 @@ function renderOrderDetail(order) {
 function renderSchedule() {
   const courts = state.data.courts.filter((court) => court.active !== false)
   const bookings = state.data.bookings.filter((booking) => booking.date === state.day && booking.status !== 'cancelled')
-  const hours = Array.from({ length: 32 }, (_, index) => { const mins = 7 * 60 + index * 30; return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}` })
+  const hours = Array.from({ length: 48 }, (_, index) => { const mins = index * 30; return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}` })
   return `${pageHeading('Agenda das Quadras', 'Horários em blocos de 30 minutos. Toque em um espaço livre para reservar.', actionButton('Nova reserva', 'new-booking'))}<div class="schedule-tools"><div class="date-picker"><button class="icon-button" data-action="day-shift" data-delta="-1">‹</button><label><span>⌑</span><input type="date" data-day value="${state.day}"></label><button class="icon-button" data-action="day-shift" data-delta="1">›</button><button class="today-button" data-action="day-today">Hoje</button></div><div class="legend"><span><i class="legend-free"></i> Livre</span><span><i class="legend-booked"></i> Reservado</span></div></div><section class="panel schedule-panel"><div class="schedule-scroll"><div class="schedule-grid" style="--court-count:${Math.max(courts.length, 1)}"><div class="time-head">HORÁRIO</div>${courts.map((court) => `<div class="court-head"><b>${escapeHtml(court.name)}</b><small>Quadra</small></div>`).join('') || '<div class="court-head">Cadastre quadras no banco</div>'}${hours.map((slot, index) => `<div class="time-cell ${slot.endsWith(':00') ? 'hour-mark' : ''}">${slot}</div>${courts.map((court) => { const booking = bookings.find((item) => item.court_id === court.id && item.start_time <= `${slot}:00` && item.end_time > `${slot}:00`); const starts = booking && time(booking.start_time) === slot; return `<button class="slot-cell ${booking ? 'is-booked' : ''} ${starts ? 'slot-start' : ''} ${slot.endsWith(':00') ? 'hour-mark' : ''}" ${booking ? `data-action="booking-details" data-id="${booking.id}" title="${escapeHtml(byId(state.data.clients, booking.client_id)?.name || booking.customer_name || 'Reserva')}"` : `data-action="slot-book" data-court="${court.id}" data-time="${slot}"`} aria-label="${court.name}, ${slot}${booking ? ', reservado' : ', livre'}">${starts ? `<span>${escapeHtml(byId(state.data.clients, booking.client_id)?.name || booking.customer_name || 'Reservado')}</span><small>${time(booking.start_time)}–${time(booking.end_time)}</small>` : ''}</button>` }).join('')}`).join('')}</div></div></section><p class="schedule-note">Reservas na mesma quadra não podem se sobrepor. Quadras diferentes podem ter reservas simultâneas.</p>`
 }
 
@@ -190,12 +190,18 @@ function openGameForm(row = null) {
   const options = `${field('Data', 'date', 'date', row?.date || state.day, { required: true })}${field('Horário inicial', 'start_time', 'time', row?.start_time || '08:00', { required: true })}${field('Quadra', 'court_id', 'select', row?.court_id || courtOptions[0]?.[0], { required: true, items: courtOptions.length ? courtOptions : [['', 'Cadastre uma quadra']] })}${field('Duração (horas)', 'hours', 'number', row?.hours || 1, { required: true, min: 0.5, step: 0.5 })}${field('Valor (R$)', 'price', 'number', row?.price || 0, { required: true, min: 0, step: '0.01' })}${field('Cliente', 'client_id', 'select', row?.client_id || '', { items: clientOptions, wide: true })}${field('Observações', 'notes', 'textarea', row?.notes, { wide: true })}${field('Adicionar o valor a uma comanda', 'add_to_order', 'checkbox', false, { wide: true })}<input type="hidden" name="id" value="${row?.id || ''}">`
   showModal(row ? 'Editar jogo' : 'Registrar jogo', 'Registre a partida. O horário final é calculado pela duração.', 'game', options)
 }
+function bookingDurationMinutes(startTime, endTime) {
+  const [sh, sm] = time(startTime).split(':').map(Number)
+  const [eh, em] = time(endTime).split(':').map(Number)
+  const endMins = time(endTime) === '23:59' ? 24 * 60 : eh * 60 + em
+  return endMins - (sh * 60 + sm)
+}
 function openBookingForm(courtId = '', start = '08:00', booking = null) {
   const clientOptions = [['', 'Reserva sem cliente'], ...state.data.clients.map((client) => [client.id, client.name])]
   const courtOptions = state.data.courts.filter((court) => court.active !== false).map((court) => [court.id, court.name])
-  let durations = Array.from({ length: 32 }, (_, index) => (index + 1) * 30)
-  const durationOptions = durations.map((minutes) => [minutes, minutes >= 60 ? `${minutes / 60}h${minutes % 60 ? '30' : ''}` : '30 min'])
-  const selectedDuration = booking ? (parseInt(booking.end_time.slice(0, 2)) * 60 + parseInt(booking.end_time.slice(3, 5))) - (parseInt(booking.start_time.slice(0, 2)) * 60 + parseInt(booking.start_time.slice(3, 5))) : 60
+  const durations = Array.from({ length: 48 }, (_, index) => (index + 1) * 30)
+  const durationOptions = durations.map((minutes) => [minutes, minutes >= 60 ? `${Math.floor(minutes / 60)}h${minutes % 60 ? '30' : ''}` : '30 min'])
+  const selectedDuration = booking ? bookingDurationMinutes(booking.start_time, booking.end_time) : 60
   const contents = `${field('Data', 'date', 'date', booking?.date || state.day, { required: true })}${field('Quadra', 'court_id', 'select', booking?.court_id || courtId || courtOptions[0]?.[0], { required: true, items: courtOptions })}${field('Horário inicial', 'start_time', 'time', booking ? time(booking.start_time) : start, { required: true })}${field('Duração', 'duration_minutes', 'select', selectedDuration, { required: true, items: durationOptions })}<div class="booking-end-preview wide" data-end-preview></div>${field('Cliente', 'client_id', 'select', booking?.client_id || '', { items: clientOptions, wide: true })}${field('Observações', 'notes', 'textarea', booking?.notes, { wide: true })}<input type="hidden" name="id" value="${booking?.id || ''}">`
   showModal(booking ? 'Editar reserva' : 'Nova reserva', 'O sistema verifica conflitos também no banco de dados.', 'booking', contents)
   updateBookingPreview()
@@ -355,7 +361,7 @@ async function handleClick(event) {
 }
 function openBookingDetails(booking) {
   const client = byId(state.data.clients, booking.client_id)?.name || booking.customer_name || 'Reserva sem cliente'
-  const duration = (new Date(`2000-01-01T${booking.end_time}`) - new Date(`2000-01-01T${booking.start_time}`)) / 60000
+  const duration = bookingDurationMinutes(booking.start_time, booking.end_time)
   showModal('Detalhes da reserva', `${dateBR(booking.date)} · ${time(booking.start_time)}–${time(booking.end_time)}`, 'booking-details', `<div class="booking-detail"><span>Cliente</span><b>${escapeHtml(client)}</b><span>Quadra</span><b>${escapeHtml(byId(state.data.courts, booking.court_id)?.name || '—')}</b><span>Duração</span><b>${duration} minutos</b><span>Observações</span><b>${escapeHtml(booking.notes || '—')}</b></div><input type="hidden" name="id" value="${booking.id}">`, 'Fechar')
   const form = document.querySelector('#data-form'); form?.querySelector('.modal-actions')?.insertAdjacentHTML('afterbegin', `<button type="button" class="button secondary" data-action="edit-booking" data-id="${booking.id}">Editar</button><button type="button" class="button danger" data-action="cancel-booking" data-id="${booking.id}">Cancelar e liberar</button>`)
   form?.querySelector('button[type="submit"]')?.setAttribute('data-action', 'close-modal')

@@ -4,9 +4,13 @@ export function calculateEndTime(start, durationMinutes) {
   if (!Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes % 30 !== 0) {
     throw new Error('A duração deve ser múltipla de 30 minutos.')
   }
-  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || total > 23 * 60) {
-    throw new Error('A reserva deve terminar até 23:00.')
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+    throw new Error('Informe um horário inicial válido.')
   }
+  if (total > 24 * 60) {
+    throw new Error('A reserva deve terminar até 23:59 do mesmo dia.')
+  }
+  if (total === 24 * 60) return '23:59'
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
 

@@ -96,16 +96,26 @@ create or replace function public.save_booking(
 language plpgsql security definer set search_path = public, pg_temp
 as $$
 declare
+  v_start_minutes integer;
+  v_end_minutes integer;
   v_end_time time;
   v_id uuid;
 begin
   if auth.uid() is null then raise exception 'Autenticação obrigatória.'; end if;
   if p_duration_minutes < 30 or p_duration_minutes % 30 <> 0 then raise exception 'A duração deve ser múltipla de 30 minutos.'; end if;
-  if p_start_time < time '07:00' or p_start_time >= time '23:00'
-    or p_duration_minutes > extract(epoch from (time '23:00' - p_start_time)) / 60 then
-    raise exception 'A agenda aceita reservas entre 07:00 e 23:00.';
+  v_start_minutes := extract(hour from p_start_time)::integer * 60 + extract(minute from p_start_time)::integer;
+  v_end_minutes := v_start_minutes + p_duration_minutes;
+  if p_start_time >= time '23:59' or v_end_minutes > 1440 then
+    raise exception 'A agenda aceita reservas entre 00:00 e 23:59 do mesmo dia.';
   end if;
-  v_end_time := p_start_time + make_interval(mins => p_duration_minutes);
+  if v_end_minutes = 1440 then
+    v_end_time := time '23:59';
+  else
+    v_end_time := p_start_time + make_interval(mins => p_duration_minutes);
+  end if;
+  if v_end_time <= p_start_time then
+    raise exception 'A reserva deve terminar até 23:59 do mesmo dia.';
+  end if;
   perform pg_advisory_xact_lock(hashtext(p_court_id::text), hashtext(p_date::text));
   if exists (
     select 1 from public.bookings b
