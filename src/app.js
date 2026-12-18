@@ -14,6 +14,8 @@ const navItems = [
   ['schedule', 'Agenda das Quadras', '▦'], ['history', 'Histórico', '◷'],
 ]
 const state = { page: 'home', user: null, recoveringPassword: false, data: emptyData(), modal: '', selectedOrder: null, day: today(), search: '', dateFilter: '' }
+let toastTimer = null
+let lastUserId = null
 
 function emptyData() { return { clients: [], courts: [], products: [], bookings: [], games: [], orders: [], items: [], payments: [] } }
 function today() { return localDate(new Date()) }
@@ -26,16 +28,32 @@ function byId(list, id) { return list.find((item) => item.id === id) }
 function toast(message, error = false) {
   const el = document.querySelector('.toast')
   if (!el) return
+  if (toastTimer) window.clearTimeout(toastTimer)
   el.textContent = message
   el.className = `toast visible${error ? ' error' : ''}`
-  window.setTimeout(() => { el.className = 'toast' }, 3200)
+  toastTimer = window.setTimeout(() => { el.className = 'toast'; toastTimer = null }, error ? 6000 : 3500)
 }
 function friendlyError(error, fallback = 'Não foi possível concluir a ação.') {
   const message = String(error?.message || '').toLowerCase()
   if (message.includes('rate limit') || message.includes('too many emails')) {
     return 'O envio de e-mails atingiu o limite temporário. Aguarde antes de tentar de novo e evite clicar repetidamente. Você também pode usar o convite de acesso que já recebeu.'
   }
+  if (message.includes('failed to fetch') || message.includes('networkerror')) {
+    return 'Não foi possível conectar ao Supabase. Verifique sua internet ou se o projeto Supabase está ativo.'
+  }
+  if (message.includes('permission denied') || message.includes('row-level security')) {
+    return `Sem permissão no banco de dados. Verifique sua sessão e as políticas RLS no Supabase. (${error?.message || ''})`
+  }
+  if (message.includes('jwt expired') || message.includes('invalid jwt')) {
+    return 'Sua sessão expirou. Saia e entre novamente no sistema.'
+  }
   return error?.message || fallback
+}
+function setFormError(form, message = '') {
+  const box = form?.querySelector('[data-form-error]')
+  if (!box) return
+  box.textContent = message
+  box.hidden = !message
 }
 function icon(text) { return `<span class="nav-icon" aria-hidden="true">${text}</span>` }
 
@@ -156,7 +174,7 @@ function showModal(title, subtitle, formType, contents, submitLabel = 'Salvar') 
   state.modal = formType
   const root = document.querySelector('#modal-root')
   if (!root) return
-  root.innerHTML = `<div class="modal-backdrop" data-action="close-modal"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button class="modal-close" data-action="close-modal" aria-label="Fechar">×</button><span class="eyebrow">JURERÊ PADEL</span><h2 id="modal-title">${title}</h2><p class="modal-subtitle">${subtitle}</p><form id="data-form" data-form="${formType}"><div class="form-grid">${contents}</div><div class="modal-actions"><button type="button" class="button secondary" data-action="close-modal">Cancelar</button><button type="submit" class="button primary">${submitLabel}</button></div></form></section></div>`
+  root.innerHTML = `<div class="modal-backdrop" data-action="close-modal"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button class="modal-close" data-action="close-modal" aria-label="Fechar">×</button><span class="eyebrow">JURERÊ PADEL</span><h2 id="modal-title">${title}</h2><p class="modal-subtitle">${subtitle}</p><form id="data-form" data-form="${formType}"><div class="form-grid">${contents}</div><div class="form-error" data-form-error role="alert" hidden></div><div class="modal-actions"><button type="button" class="button secondary" data-action="close-modal">Cancelar</button><button type="submit" class="button primary">${submitLabel}</button></div></form></section></div>`
 }
 function closeModal() { state.modal = ''; const root = document.querySelector('#modal-root'); if (root) root.innerHTML = '' }
 
@@ -213,29 +231,39 @@ async function saveForm(form) {
   const type = form.dataset.form
   const data = Object.fromEntries(new FormData(form).entries())
   if (type === 'client') {
-    const payload = { name: data.name.trim(), phone: data.phone || null, notes: data.notes || null }
+    const name = String(data.name || '').trim()
+    if (!name) throw new Error('Informe o nome completo do cliente.')
+    const payload = { name, phone: String(data.phone || '').trim() || null, notes: String(data.notes || '').trim() || null }
     const query = data.id
       ? supabase.from('clients').update(payload).eq('id', data.id).select('id').single()
       : supabase.from('clients').insert(payload).select('id').single()
     await checked(query)
   } else if (type === 'product') {
-    const payload = { name: data.name.trim(), category: data.category, price: Number(data.price), active: form.elements.active.checked }
+    const name = String(data.name || '').trim()
+    const price = Number(String(data.price ?? '').replace(',', '.'))
+    if (!name) throw new Error('Informe o nome do produto.')
+    if (!Number.isFinite(price) || price < 0) throw new Error('Informe um preço válido.')
+    const payload = { name, category: data.category, price, active: Boolean(form.elements.active?.checked) }
     const query = data.id
       ? supabase.from('products').update(payload).eq('id', data.id).select('id').single()
       : supabase.from('products').insert(payload).select('id').single()
     await checked(query)
   } else if (type === 'game') {
     const hours = Number(data.hours)
-    const payload = { date: data.date, start_time: data.start_time, end_time: calculateEndTime(data.start_time, hours * 60), court_id: data.court_id, hours, price: Number(data.price), client_id: data.client_id || null, notes: data.notes || null }
+    const startTime = time(data.start_time)
+    const payload = { date: data.date, start_time: startTime, end_time: calculateEndTime(startTime, Math.round(hours * 60)), court_id: data.court_id, hours, price: Number(data.price), client_id: data.client_id || null, notes: data.notes || null }
     let game
     if (data.id) { await checked(supabase.from('games').update(payload).eq('id', data.id)); game = { id: data.id, ...payload } }
     else { game = await checked(supabase.from('games').insert(payload).select().single()) }
     if (form.elements.add_to_order?.checked && payload.client_id) await addGameToOrder(game, payload.client_id)
   } else if (type === 'booking') {
-    const endTime = calculateEndTime(data.start_time, Number(data.duration_minutes))
-    const candidate = { id: data.id || null, court_id: data.court_id, date: data.date, start_time: data.start_time, end_time: endTime }
+    if (!data.court_id) throw new Error('Selecione uma quadra para salvar a reserva.')
+    const startTime = time(data.start_time)
+    const durationMinutes = Number(data.duration_minutes)
+    const endTime = calculateEndTime(startTime, durationMinutes)
+    const candidate = { id: data.id || null, court_id: data.court_id, date: data.date, start_time: startTime, end_time: endTime }
     if (hasBookingConflict(state.data.bookings, candidate)) throw new Error('Conflito: este horário já está reservado nesta quadra.')
-    const args = { p_booking_id: data.id || null, p_court_id: data.court_id, p_client_id: data.client_id || null, p_date: data.date, p_start_time: `${data.start_time}:00`, p_duration_minutes: Number(data.duration_minutes), p_notes: data.notes || null }
+    const args = { p_booking_id: data.id || null, p_court_id: data.court_id, p_client_id: data.client_id || null, p_date: data.date, p_start_time: `${startTime}:00`, p_duration_minutes: durationMinutes, p_notes: String(data.notes || '').trim() || null }
     const result = await checked(supabase.rpc('save_booking', args))
     state.day = data.date
     if (result?.error) throw result.error
@@ -262,9 +290,15 @@ async function saveForm(form) {
     if (amount > total - previouslyPaid + 0.01) throw new Error('O pagamento não pode ser maior que o saldo da comanda.')
     await checked(supabase.rpc('register_payment', { p_order_id: order.id, p_amount: amount, p_method: data.method }))
   }
-  await loadData()
-  closeModal()
-  toast('Alterações salvas com sucesso.')
+  try {
+    await loadData()
+    closeModal()
+    toast('Alterações salvas com sucesso.')
+  } catch (loadError) {
+    console.error('Salvo, mas erro ao atualizar dados:', loadError)
+    closeModal()
+    toast(`Salvo no banco, mas houve erro ao atualizar a tela: ${friendlyError(loadError)}`, true)
+  }
 }
 async function addGameToOrder(game, clientId) {
   let order = state.data.orders.find((item) => item.client_id === clientId && item.status !== 'paid' && item.status !== 'cancelled')
@@ -369,8 +403,25 @@ app.addEventListener('submit', async (event) => {
     return
   }
   if (event.target.id === 'data-form') {
-    if (event.target.dataset.form === 'booking-details') { closeModal(); return }
-    try { await saveForm(event.target) } catch (error) { toast(error.message || 'Não foi possível salvar.', true) }
+    const form = event.target
+    if (form.dataset.form === 'booking-details') { closeModal(); return }
+    if (form.dataset.saving === 'true') return
+    const submitButton = form.querySelector('button[type="submit"]')
+    const originalLabel = submitButton?.textContent || 'Salvar'
+    form.dataset.saving = 'true'
+    setFormError(form, '')
+    if (submitButton) { submitButton.disabled = true; submitButton.textContent = 'Salvando...' }
+    try {
+      await saveForm(form)
+    } catch (error) {
+      console.error('Erro ao salvar formulário:', error)
+      const message = friendlyError(error, 'Não foi possível salvar.')
+      setFormError(form, message)
+      toast(message, true)
+    } finally {
+      form.dataset.saving = 'false'
+      if (submitButton) { submitButton.disabled = false; submitButton.textContent = originalLabel }
+    }
   }
 })
 app.addEventListener('input', (event) => {
@@ -394,16 +445,22 @@ if (!configured) renderSetup()
 else {
   supabase.auth.getSession().then(async ({ data }) => {
     state.user = data.session?.user || null
+    lastUserId = state.user?.id || null
     if (state.user) {
-      try { await loadData() } catch (error) { render(); toast(`Erro ao carregar dados: ${error.message}`, true) }
+      try { await loadData() } catch (error) { render(); toast(`Erro ao carregar dados: ${friendlyError(error)}`, true) }
     } else renderLogin()
   })
   supabase.auth.onAuthStateChange((event, session) => {
-    state.user = session?.user || null
-    if (event === 'PASSWORD_RECOVERY') { state.recoveringPassword = true; renderPasswordRecovery() }
-    else if (event === 'USER_UPDATED' && state.recoveringPassword) { state.recoveringPassword = false; loadData().catch((error) => toast(error.message, true)) }
+    const nextUser = session?.user || null
+    const nextUserId = nextUser?.id || null
+    state.user = nextUser
+    if (event === 'PASSWORD_RECOVERY') { state.recoveringPassword = true; lastUserId = nextUserId; renderPasswordRecovery() }
+    else if (event === 'USER_UPDATED' && state.recoveringPassword) { state.recoveringPassword = false; lastUserId = nextUserId; loadData().catch((error) => toast(friendlyError(error), true)) }
     else if (state.recoveringPassword) renderPasswordRecovery()
-    else if (!state.user) renderLogin()
-    else loadData().catch((error) => toast(error.message, true))
+    else if (!nextUser) { lastUserId = null; renderLogin() }
+    else if (event === 'TOKEN_REFRESHED') return
+    else if (state.modal && lastUserId === nextUserId) return
+    else if (event === 'INITIAL_SESSION' && lastUserId === nextUserId) return
+    else { lastUserId = nextUserId; loadData().catch((error) => toast(friendlyError(error), true)) }
   })
 }
