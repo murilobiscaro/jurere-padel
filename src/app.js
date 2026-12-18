@@ -30,6 +30,13 @@ function toast(message, error = false) {
   el.className = `toast visible${error ? ' error' : ''}`
   window.setTimeout(() => { el.className = 'toast' }, 3200)
 }
+function friendlyError(error, fallback = 'Não foi possível concluir a ação.') {
+  const message = String(error?.message || '').toLowerCase()
+  if (message.includes('rate limit') || message.includes('too many emails')) {
+    return 'O envio de e-mails atingiu o limite temporário. Aguarde antes de tentar de novo e evite clicar repetidamente. Você também pode usar o convite de acesso que já recebeu.'
+  }
+  return error?.message || fallback
+}
 function icon(text) { return `<span class="nav-icon" aria-hidden="true">${text}</span>` }
 
 async function loadData() {
@@ -305,7 +312,7 @@ async function handleClick(event) {
     else if (action === 'close-modal') { if (target === event.target || target.classList.contains('modal-close')) closeModal() }
     else if (action === 'cancel-booking') { if (confirm('Cancelar esta reserva e liberar o horário?')) { await checked(supabase.rpc('cancel_booking', { p_booking_id: id })); closeModal(); await loadData(); toast('Reserva cancelada e horário liberado.') } }
     else if (action === 'edit-booking') { const booking = byId(state.data.bookings, id); closeModal(); openBookingForm('', '', booking) }
-  } catch (error) { toast(error.message || 'Não foi possível concluir a ação.', true) }
+  } catch (error) { toast(friendlyError(error), true) }
 }
 function openBookingDetails(booking) {
   const client = byId(state.data.clients, booking.client_id)?.name || booking.customer_name || 'Reserva sem cliente'
