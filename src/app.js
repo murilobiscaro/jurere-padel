@@ -385,13 +385,14 @@ async function changeQuantity(id, delta) {
 app.addEventListener('click', handleClick)
 app.addEventListener('submit', async (event) => {
   event.preventDefault()
-  if (event.target.id === 'auth-form') {
+  const formId = event.target.getAttribute?.('id')
+  if (formId === 'auth-form') {
     const values = new FormData(event.target)
     const { error } = await supabase.auth.signInWithPassword({ email: values.get('email'), password: values.get('password') })
     if (error) toast('E-mail ou senha incorretos.', true)
     return
   }
-  if (event.target.id === 'password-recovery-form') {
+  if (formId === 'password-recovery-form') {
     const values = new FormData(event.target)
     const password = values.get('password')
     if (password !== values.get('confirmation')) { toast('As senhas não correspondem.', true); return }
@@ -402,7 +403,7 @@ app.addEventListener('submit', async (event) => {
     try { await loadData() } catch (loadError) { toast(`Senha atualizada, mas houve um erro ao carregar os dados: ${loadError.message}`, true) }
     return
   }
-  if (event.target.id === 'data-form') {
+  if (formId === 'data-form') {
     const form = event.target
     if (form.dataset.form === 'booking-details') { closeModal(); return }
     if (form.dataset.saving === 'true') return
