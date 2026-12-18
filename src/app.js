@@ -1,0 +1,371 @@
+import './app.css'
+import { createClient } from '@supabase/supabase-js'
+import { calculateEndTime, hasBookingConflict } from './domain.js'
+
+const env = import.meta.env
+const supabaseUrl = env.VITE_SUPABASE_URL
+const supabaseKey = env.VITE_SUPABASE_ANON_KEY
+const configured = Boolean(supabaseUrl && supabaseKey)
+const supabase = configured ? createClient(supabaseUrl, supabaseKey) : null
+const app = document.querySelector('#app')
+const navItems = [
+  ['home', 'Início', '⌂'], ['clients', 'Clientes', '♙'], ['games', 'Jogos', '⌁'],
+  ['products', 'Produtos e bebidas', '▤'], ['orders', 'Comandas', '▣'],
+  ['schedule', 'Agenda das Quadras', '▦'], ['history', 'Histórico', '◷'],
+]
+const state = { page: 'home', user: null, data: emptyData(), modal: '', selectedOrder: null, day: today(), search: '', dateFilter: '' }
+
+function emptyData() { return { clients: [], courts: [], products: [], bookings: [], games: [], orders: [], items: [], payments: [] } }
+function today() { return localDate(new Date()) }
+function localDate(date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
+function escapeHtml(value = '') { return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]) }
+function money(value) { return Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) }
+function dateBR(value) { return value ? new Date(`${value}T12:00:00`).toLocaleDateString('pt-BR') : '—' }
+function time(value) { return String(value || '').slice(0, 5) }
+function byId(list, id) { return list.find((item) => item.id === id) }
+function toast(message, error = false) {
+  const el = document.querySelector('.toast')
+  if (!el) return
+  el.textContent = message
+  el.className = `toast visible${error ? ' error' : ''}`
+  window.setTimeout(() => { el.className = 'toast' }, 3200)
+}
+function icon(text) { return `<span class="nav-icon" aria-hidden="true">${text}</span>` }
+
+async function loadData() {
+  if (!supabase || !state.user) return
+  const requests = ['clients', 'courts', 'products', 'bookings', 'games', 'orders', 'order_items', 'payments']
+    .map((table) => supabase.from(table).select('*').order('created_at', { ascending: false }).limit(500))
+  const results = await Promise.all(requests)
+  const keys = ['clients', 'courts', 'products', 'bookings', 'games', 'orders', 'items', 'payments']
+  const failed = results.find((result) => result.error)
+  if (failed) throw failed.error
+  state.data = Object.fromEntries(keys.map((key, index) => [key, results[index].data || []]))
+  render()
+}
+
+function renderSetup() {
+  app.innerHTML = `<main class="setup-screen"><div class="setup-card"><div class="brand-mark">JP</div><span class="eyebrow">JURERÊ PADEL · GESTÃO</span><h1>Seu clube, organizado.</h1><p>Conecte um projeto Supabase para iniciar. As credenciais públicas são configuradas no ambiente de build; nunca use a chave <strong>service_role</strong> no navegador.</p><div class="setup-steps"><span>1</span><div><b>Crie o projeto Supabase</b><small>Execute o script em <strong>supabase/schema.sql</strong>.</small></div><span>2</span><div><b>Configure as variáveis</b><small>VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.</small></div><span>3</span><div><b>Publique pelo GitHub Actions</b><small>Adicione as mesmas variáveis nas configurações do repositório.</small></div></div><div class="notice">A chave anon/publishable pode estar no frontend quando o RLS estiver ativo. A chave service_role é privada e não deve ser compartilhada.</div></div></main>`
+}
+
+function renderLogin() {
+  app.innerHTML = `<main class="login-screen"><div class="login-art"><div class="brand-mark">JP</div><div class="art-copy"><span>CLUBE JURERÊ</span><h1>O jogo acontece<br>na quadra. O resto,<br><em>deixa com a gente.</em></h1><p>Gestão simples para aproveitar melhor cada partida.</p></div><span class="court-lines"></span></div><div class="login-panel"><div class="login-form-wrap"><span class="eyebrow">ÁREA DA EQUIPE</span><h2>Bem-vindo de volta</h2><p>Entre para acessar a gestão do clube.</p><form id="auth-form"><label>E-mail<input name="email" type="email" autocomplete="email" required placeholder="voce@clube.com"></label><label>Senha<input name="password" type="password" autocomplete="current-password" required minlength="6" placeholder="Sua senha"></label><button class="button primary full" type="submit">Entrar <span>→</span></button></form><small class="login-help">Acesso criado pela administração do Supabase.</small></div><div class="login-foot">JURERÊ PADEL <span>GESTÃO DO CLUBE</span></div></div></main><div class="toast"></div>`
+}
+
+function render() {
+  if (!configured) return renderSetup()
+  if (!state.user) return renderLogin()
+  const active = navItems.find(([id]) => id === state.page)
+  app.innerHTML = `<aside class="sidebar"><a href="#home" class="brand"><span class="brand-mark small">JP</span><span><b>JURERÊ</b><small>PADEL CLUB</small></span></a><div class="side-label">MENU PRINCIPAL</div><nav>${navItems.map(([id, label, glyph]) => `<button class="nav-link ${state.page === id ? 'active' : ''}" data-page="${id}">${icon(glyph)}<span>${label}</span>${id === 'orders' && openOrdersCount() ? `<i>${openOrdersCount()}</i>` : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="club-chip"><span class="status-dot"></span><span><b>Clube Jurere</b><small>Operação ativa</small></span></div><button class="user-row" data-action="logout"><span class="avatar">${escapeHtml((state.user.email || 'U')[0].toUpperCase())}</span><span class="user-info"><b>${escapeHtml(state.user.email || 'Equipe')}</b><small>Sair da conta</small></span><span class="logout-icon">↗</span></button></div></aside><main class="main-area"><header class="topbar"><div class="mobile-brand"><span class="brand-mark small">JP</span><b>JURERÊ PADEL</b></div><div class="breadcrumbs">Clube <span>/</span> <b>${active[1]}</b></div><div class="topbar-right"><span class="today-label">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</span><button class="icon-button" aria-label="Notificações">♧</button><span class="avatar top-avatar">${escapeHtml((state.user.email || 'U')[0].toUpperCase())}</span></div></header><section class="page-content">${renderPage()}</section></main><div class="toast" role="status"></div><div id="modal-root"></div>`
+}
+
+function pageHeading(title, subtitle, action = '') { return `<div class="page-heading"><div><span class="eyebrow">JURERÊ PADEL · OPERAÇÃO</span><h1>${title}</h1><p>${subtitle}</p></div>${action}</div>` }
+function actionButton(label, action, iconText = '+') { return `<button class="button primary" data-action="${action}"><span class="button-plus">${iconText}</span>${label}</button>` }
+function searchBox(placeholder = 'Buscar...') { return `<label class="search-box"><span>⌕</span><input data-search placeholder="${placeholder}" value="${escapeHtml(state.search)}"></label>` }
+function dateFilterBox() { return `<label class="search-box date-filter"><span>◷</span><input type="date" data-date-filter aria-label="Filtrar por data" value="${escapeHtml(state.dateFilter)}"></label>` }
+function openOrdersCount() { return state.data.orders.filter((order) => order.status !== 'paid' && order.status !== 'cancelled').length }
+function renderPage() {
+  const pages = { home: renderHome, clients: renderClients, games: renderGames, products: renderProducts, orders: renderOrders, schedule: renderSchedule, history: renderHistory }
+  return pages[state.page]()
+}
+
+function renderHome() {
+  const d = state.data
+  const todayBookings = d.bookings.filter((item) => item.date === today() && item.status !== 'cancelled')
+  const openOrders = d.orders.filter((item) => item.status !== 'paid' && item.status !== 'cancelled')
+  const recent = [...d.bookings.filter((item) => item.status !== 'cancelled').map((item) => ({ ...item, kind: 'Reserva', date: item.date })), ...d.games.map((item) => ({ ...item, kind: 'Jogo', date: item.date }))].sort((a, b) => `${b.date}${b.start_time || ''}`.localeCompare(`${a.date}${a.start_time || ''}`)).slice(0, 5)
+  return `${pageHeading('Bom dia, equipe <span class="wave">✳</span>', 'Tudo pronto para mais um dia de partidas?', actionButton('Nova reserva', 'new-booking'))}<div class="stat-grid"><article class="stat-card"><span class="stat-icon mint">▦</span><div><span>Reservas hoje</span><strong>${todayBookings.length.toString().padStart(2, '0')}</strong><small>na agenda das quadras</small></div></article><article class="stat-card"><span class="stat-icon lavender">♙</span><div><span>Clientes cadastrados</span><strong>${d.clients.length.toString().padStart(2, '0')}</strong><small>na base do clube</small></div></article><article class="stat-card"><span class="stat-icon peach">▣</span><div><span>Comandas em aberto</span><strong>${openOrders.length.toString().padStart(2, '0')}</strong><small>aguardando fechamento</small></div></article><article class="stat-card"><span class="stat-icon sky">⌁</span><div><span>Quadras</span><strong>${d.courts.length.toString().padStart(2, '0')}</strong><small>cadastradas no clube</small></div></article></div><div class="home-grid"><section class="panel agenda-panel"><div class="panel-heading"><div><span class="eyebrow">ACOMPANHAMENTO</span><h2>Agenda de hoje</h2></div><button class="link-button" data-page="schedule">Ver agenda <span>→</span></button></div>${todayBookings.length ? `<div class="mini-list">${todayBookings.sort((a, b) => a.start_time.localeCompare(b.start_time)).slice(0, 5).map((booking) => `<div class="mini-row"><span class="mini-time">${time(booking.start_time)}</span><span class="court-pill">${escapeHtml(byId(d.courts, booking.court_id)?.name || 'Quadra')}</span><span class="mini-name">${escapeHtml(byId(d.clients, booking.client_id)?.name || booking.customer_name || 'Reserva')}</span><span class="mini-duration">${escapeHtml(booking.end_time?.slice(0, 5) || '')}</span></div>`).join('')}</div>` : `<div class="empty-state compact"><span>⌁</span><b>Nenhuma reserva para hoje</b><small>Os horários livres estão esperando por você.</small></div>`}</section><section class="panel quick-panel"><div class="panel-heading"><div><span class="eyebrow">ATALHOS</span><h2>Acesso rápido</h2></div></div><div class="quick-actions"><button data-action="new-client"><span class="quick-icon mint">♙</span><span><b>Novo cliente</b><small>Adicionar à base</small></span><i>→</i></button><button data-action="new-booking"><span class="quick-icon peach">▦</span><span><b>Nova reserva</b><small>Escolher horário</small></span><i>→</i></button><button data-action="new-order"><span class="quick-icon lavender">▣</span><span><b>Abrir comanda</b><small>Registrar consumo</small></span><i>→</i></button></div></section></div><section class="panel recent-panel"><div class="panel-heading"><div><span class="eyebrow">MOVIMENTAÇÕES</span><h2>Atividade recente</h2></div><button class="link-button" data-page="history">Ver histórico <span>→</span></button></div>${recent.length ? `<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Cliente</th><th>Data</th><th>Horário</th><th>Quadra</th></tr></thead><tbody>${recent.map((item) => `<tr><td><span class="type-label">${item.kind}</span></td><td>${escapeHtml(byId(d.clients, item.client_id)?.name || item.customer_name || '—')}</td><td>${dateBR(item.date)}</td><td>${time(item.start_time)}</td><td>${escapeHtml(byId(d.courts, item.court_id)?.name || '—')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty-state compact"><span>◷</span><b>Sem atividade por enquanto</b><small>Reservas e jogos aparecerão aqui.</small></div>`}</section>`
+}
+
+function renderClients() {
+  const rows = state.data.clients.filter((client) => client.name.toLowerCase().includes(state.search.toLowerCase()) || (client.phone || '').includes(state.search))
+  return `${pageHeading('Clientes', 'Uma base simples para cuidar bem de cada partida.', actionButton('Novo cliente', 'new-client'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} ${rows.length === 1 ? 'cliente' : 'clientes'}</div>${searchBox('Buscar por nome ou telefone')}</div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>CLIENTE</th><th>TELEFONE</th><th>OBSERVAÇÕES</th><th></th></tr></thead><tbody>${rows.map((row) => `<tr><td><div class="person-cell"><span class="avatar soft">${escapeHtml(row.name[0]?.toUpperCase() || 'C')}</span><b>${escapeHtml(row.name)}</b></div></td><td>${escapeHtml(row.phone || '—')}</td><td class="muted-cell">${escapeHtml(row.notes || '—')}</td><td class="row-actions"><button data-action="edit-client" data-id="${row.id}" aria-label="Editar">Editar</button><button class="danger-text" data-action="delete-client" data-id="${row.id}" aria-label="Excluir">Excluir</button></td></tr>`).join('')}</tbody></table></div>` : empty('♙', 'Nenhum cliente encontrado', 'Cadastre o primeiro cliente ou ajuste a busca.', 'new-client', 'Cadastrar cliente')}</section>`
+}
+
+function renderGames() {
+  const rows = state.data.games.filter((game) => !state.search || (byId(state.data.clients, game.client_id)?.name || '').toLowerCase().includes(state.search.toLowerCase()))
+  return `${pageHeading('Jogos', 'Registre as partidas realizadas e, se quiser, lance na comanda.', actionButton('Registrar jogo', 'new-game'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} jogos registrados</div>${searchBox('Buscar por cliente')}</div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>DATA</th><th>CLIENTE</th><th>QUADRA</th><th>HORÁRIO</th><th>DURAÇÃO</th><th>VALOR</th><th></th></tr></thead><tbody>${rows.map((game) => `<tr><td>${dateBR(game.date)}</td><td>${escapeHtml(byId(state.data.clients, game.client_id)?.name || '—')}</td><td>${escapeHtml(byId(state.data.courts, game.court_id)?.name || '—')}</td><td>${time(game.start_time)}${game.end_time ? ` – ${time(game.end_time)}` : ''}</td><td>${game.hours}h</td><td><b>${money(game.price)}</b></td><td class="row-actions"><button data-action="edit-game" data-id="${game.id}">Editar</button><button class="danger-text" data-action="delete-game" data-id="${game.id}">Excluir</button></td></tr>`).join('')}</tbody></table></div>` : empty('⌁', 'Ainda não há jogos', 'Registre uma partida para manter o histórico do clube.', 'new-game', 'Registrar jogo')}</section>`
+}
+
+function renderProducts() {
+  const rows = state.data.products.filter((product) => !state.search || product.name.toLowerCase().includes(state.search.toLowerCase()))
+  return `${pageHeading('Produtos e bebidas', 'Gerencie o que está disponível no balcão do clube.', actionButton('Novo produto', 'new-product'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} produtos</div>${searchBox('Buscar produto')}</div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>PRODUTO</th><th>CATEGORIA</th><th>PREÇO</th><th>STATUS</th><th></th></tr></thead><tbody>${rows.map((product) => `<tr class="${product.active ? '' : 'inactive-row'}"><td><b>${escapeHtml(product.name)}</b></td><td>${escapeHtml(product.category || 'Outros')}</td><td><b>${money(product.price)}</b></td><td><span class="status-badge ${product.active ? 'available' : 'closed'}">${product.active ? 'Disponível' : 'Desativado'}</span></td><td class="row-actions"><button data-action="edit-product" data-id="${product.id}">Editar</button><button class="${product.active ? 'danger-text' : ''}" data-action="toggle-product" data-id="${product.id}">${product.active ? 'Desativar' : 'Ativar'}</button></td></tr>`).join('')}</tbody></table></div>` : empty('▤', 'Nenhum produto cadastrado', 'Adicione bebidas e produtos para usar nas comandas.', 'new-product', 'Adicionar produto')}</section>`
+}
+
+function renderOrders() {
+  const order = byId(state.data.orders, state.selectedOrder)
+  if (order) return renderOrderDetail(order)
+  const rows = state.data.orders
+    .filter((item) => item.status !== 'cancelled')
+    .filter((item) => !state.search || (byId(state.data.clients, item.client_id)?.name || '').toLowerCase().includes(state.search.toLowerCase()))
+    .filter((item) => !state.dateFilter || item.created_at?.slice(0, 10) === state.dateFilter)
+  return `${pageHeading('Comandas', 'Consumo e jogos do cliente, sem complicação.', actionButton('Nova comanda', 'new-order'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} comandas</div><div class="toolbar-filters">${searchBox('Filtrar por cliente')}${dateFilterBox()}</div></div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>COMANDA</th><th>CLIENTE</th><th>ABERTA EM</th><th>ITENS</th><th>TOTAL</th><th>STATUS</th><th></th></tr></thead><tbody>${rows.map((item) => { const items = state.data.items.filter((line) => line.order_id === item.id); return `<tr><td><span class="order-number">#${escapeHtml(item.number || item.id.slice(0, 6))}</span></td><td><b>${escapeHtml(byId(state.data.clients, item.client_id)?.name || 'Cliente removido')}</b></td><td>${dateBR(item.created_at?.slice(0, 10))}</td><td>${items.reduce((sum, line) => sum + line.quantity, 0)} itens</td><td><b>${money(orderTotal(item.id))}</b></td><td>${statusBadge(item.status)}</td><td class="row-actions"><button data-action="open-order" data-id="${item.id}">Abrir</button></td></tr>` }).join('')}</tbody></table></div>` : empty('▣', 'Nenhuma comanda encontrada', 'Ajuste os filtros ou crie uma nova comanda.', 'new-order', 'Abrir comanda')}</section>`
+}
+
+function orderTotal(orderId) { return state.data.items.filter((item) => item.order_id === orderId).reduce((sum, item) => sum + Number(item.unit_price) * Number(item.quantity), 0) }
+function renderOrderDetail(order) {
+  const editable = ['open', 'partial'].includes(order.status)
+  const lines = state.data.items.filter((item) => item.order_id === order.id)
+  const total = orderTotal(order.id)
+  const paid = state.data.payments.filter((payment) => payment.order_id === order.id).reduce((sum, payment) => sum + Number(payment.amount), 0)
+  return `${pageHeading(`<button class="back-link" data-action="back-orders">←</button> Comanda #${escapeHtml(order.number || order.id.slice(0, 6))}`, escapeHtml(byId(state.data.clients, order.client_id)?.name || 'Cliente'), `<div class="heading-actions"><button class="button secondary" data-action="add-order-item" data-id="${order.id}">+ Produto ou jogo</button><button class="button primary" data-action="pay-order" data-id="${order.id}">Registrar pagamento</button></div>`)}<div class="order-layout"><section class="panel order-lines"><div class="panel-heading"><div><span class="eyebrow">CONSUMO</span><h2>Itens da comanda</h2></div><span class="status-badge ${order.status === 'paid' ? 'available' : 'pending'}">${order.status === 'paid' ? 'Paga' : 'Em aberto'}</span></div>${lines.length ? `<div class="order-item-list">${lines.map((line) => `<div class="order-line"><div><b>${escapeHtml(line.description)}</b><small>${money(line.unit_price)} por unidade</small></div><div class="quantity-control"><button data-action="quantity" data-id="${line.id}" data-delta="-1">−</button><span>${line.quantity}</span><button data-action="quantity" data-id="${line.id}" data-delta="1">+</button></div><b>${money(line.unit_price * line.quantity)}</b><button class="remove-item" data-action="remove-item" data-id="${line.id}" aria-label="Remover">×</button></div>`).join('')}</div>` : `<div class="empty-state compact"><span>▣</span><b>Comanda vazia</b><small>Adicione um produto ou jogo.</small></div>`}<div class="order-total"><span>Total</span><strong>${money(total)}</strong></div><div class="payment-summary"><span>Pago até agora</span><b>${money(paid)}</b><span>Saldo</span><b>${money(Math.max(0, total - paid))}</b></div></section><aside class="panel order-summary"><span class="eyebrow">RESUMO</span><h2>Fechamento</h2><div class="summary-row"><span>Subtotal</span><b>${money(total)}</b></div><div class="summary-row"><span>Pagamentos</span><b>${money(paid)}</b></div><div class="summary-total"><span>Saldo restante</span><strong>${money(Math.max(0, total - paid))}</strong></div><div class="summary-actions"><button class="button primary full" data-action="pay-order" data-id="${order.id}">Registrar pagamento</button><button class="text-button danger-text" data-action="cancel-order" data-id="${order.id}">Cancelar comanda</button></div></aside></div>`
+}
+
+function renderSchedule() {
+  const courts = state.data.courts.filter((court) => court.active !== false)
+  const bookings = state.data.bookings.filter((booking) => booking.date === state.day && booking.status !== 'cancelled')
+  const hours = Array.from({ length: 32 }, (_, index) => { const mins = 7 * 60 + index * 30; return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}` })
+  return `${pageHeading('Agenda das Quadras', 'Horários em blocos de 30 minutos. Toque em um espaço livre para reservar.', actionButton('Nova reserva', 'new-booking'))}<div class="schedule-tools"><div class="date-picker"><button class="icon-button" data-action="day-shift" data-delta="-1">‹</button><label><span>⌑</span><input type="date" data-day value="${state.day}"></label><button class="icon-button" data-action="day-shift" data-delta="1">›</button><button class="today-button" data-action="day-today">Hoje</button></div><div class="legend"><span><i class="legend-free"></i> Livre</span><span><i class="legend-booked"></i> Reservado</span></div></div><section class="panel schedule-panel"><div class="schedule-scroll"><div class="schedule-grid" style="--court-count:${Math.max(courts.length, 1)}"><div class="time-head">HORÁRIO</div>${courts.map((court) => `<div class="court-head"><b>${escapeHtml(court.name)}</b><small>Quadra</small></div>`).join('') || '<div class="court-head">Cadastre quadras no banco</div>'}${hours.map((slot, index) => `<div class="time-cell ${slot.endsWith(':00') ? 'hour-mark' : ''}">${slot}</div>${courts.map((court) => { const booking = bookings.find((item) => item.court_id === court.id && item.start_time <= `${slot}:00` && item.end_time > `${slot}:00`); const starts = booking && time(booking.start_time) === slot; return `<button class="slot-cell ${booking ? 'is-booked' : ''} ${starts ? 'slot-start' : ''} ${slot.endsWith(':00') ? 'hour-mark' : ''}" ${booking ? `data-action="booking-details" data-id="${booking.id}" title="${escapeHtml(byId(state.data.clients, booking.client_id)?.name || booking.customer_name || 'Reserva')}"` : `data-action="slot-book" data-court="${court.id}" data-time="${slot}"`} aria-label="${court.name}, ${slot}${booking ? ', reservado' : ', livre'}">${starts ? `<span>${escapeHtml(byId(state.data.clients, booking.client_id)?.name || booking.customer_name || 'Reservado')}</span><small>${time(booking.start_time)}–${time(booking.end_time)}</small>` : ''}</button>` }).join('')}`).join('')}</div></div></section><p class="schedule-note">Reservas na mesma quadra não podem se sobrepor. Quadras diferentes podem ter reservas simultâneas.</p>`
+}
+
+function renderHistory() {
+  const all = [
+    ...state.data.bookings.filter((booking) => booking.status !== 'cancelled').map((item) => ({ ...item, kind: 'Reserva' })),
+    ...state.data.games.map((item) => ({ ...item, kind: 'Jogo' })),
+    ...state.data.orders.map((item) => ({ ...item, kind: 'Comanda', date: item.created_at?.slice(0, 10), start_time: '', client_id: item.client_id })),
+  ].sort((a, b) => `${b.date || ''}${b.start_time || ''}`.localeCompare(`${a.date || ''}${a.start_time || ''}`))
+    .filter((item) => (!state.search || (byId(state.data.clients, item.client_id)?.name || '').toLowerCase().includes(state.search.toLowerCase())) && (!state.dateFilter || item.date === state.dateFilter))
+  return `${pageHeading('Histórico', 'Consulte reservas, jogos e comandas do clube.') }<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${all.length} registros</div><div class="toolbar-filters">${searchBox('Filtrar por cliente')}${dateFilterBox()}</div></div>${all.length ? `<div class="table-wrap"><table><thead><tr><th>TIPO</th><th>CLIENTE</th><th>DATA</th><th>HORÁRIO</th><th>QUADRA / TOTAL</th><th>STATUS</th></tr></thead><tbody>${all.map((item) => `<tr><td><span class="type-label">${item.kind}</span></td><td>${escapeHtml(byId(state.data.clients, item.client_id)?.name || '—')}</td><td>${dateBR(item.date)}</td><td>${time(item.start_time)}</td><td>${item.kind === 'Comanda' ? money(orderTotal(item.id)) : escapeHtml(byId(state.data.courts, item.court_id)?.name || '—')}</td><td>${item.kind === 'Comanda' ? statusBadge(item.status) : statusBadge(item.status || 'confirmed')}</td></tr>`).join('')}</tbody></table></div>` : empty('◷', 'Nenhum registro no histórico', 'As movimentações aparecerão aqui.')}</section>`
+}
+function statusBadge(status) { const labels = { open: 'Em aberto', partial: 'Parcial', paid: 'Paga', pending: 'Pendente', confirmed: 'Confirmada', cancelled: 'Cancelada' }; return `<span class="status-badge ${status === 'paid' || status === 'confirmed' ? 'available' : status === 'cancelled' ? 'closed' : 'pending'}">${labels[status] || status}</span>` }
+function empty(glyph, title, copy, action = '', label = '') { return `<div class="empty-state"><span>${glyph}</span><b>${title}</b><small>${copy}</small>${action ? `<button class="button secondary" data-action="${action}">${label}</button>` : ''}</div>` }
+
+function field(label, name, type = 'text', value = '', options = {}) {
+  const required = options.required ? 'required' : ''
+  const placeholder = options.placeholder ? `placeholder="${escapeHtml(options.placeholder)}"` : ''
+  const step = options.step ? `step="${options.step}"` : ''
+  const min = options.min !== undefined ? `min="${options.min}"` : ''
+  const max = options.max !== undefined ? `max="${options.max}"` : ''
+  if (type === 'textarea') return `<label class="form-field ${options.wide ? 'wide' : ''}">${label}<textarea name="${name}" ${required} ${placeholder}>${escapeHtml(value || '')}</textarea></label>`
+  if (type === 'select') return `<label class="form-field ${options.wide ? 'wide' : ''}">${label}<select name="${name}" ${required}>${options.items.map(([id, text]) => `<option value="${escapeHtml(id)}" ${String(id) === String(value) ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select></label>`
+  if (type === 'checkbox') return `<label class="checkbox-field ${options.wide ? 'wide' : ''}"><input type="checkbox" name="${name}" ${value ? 'checked' : ''}><span>${label}</span></label>`
+  return `<label class="form-field ${options.wide ? 'wide' : ''}">${label}<input name="${name}" type="${type}" value="${escapeHtml(value ?? '')}" ${required} ${placeholder} ${step} ${min} ${max}></label>`
+}
+function showModal(title, subtitle, formType, contents, submitLabel = 'Salvar') {
+  state.modal = formType
+  const root = document.querySelector('#modal-root')
+  if (!root) return
+  root.innerHTML = `<div class="modal-backdrop" data-action="close-modal"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button class="modal-close" data-action="close-modal" aria-label="Fechar">×</button><span class="eyebrow">JURERÊ PADEL</span><h2 id="modal-title">${title}</h2><p class="modal-subtitle">${subtitle}</p><form id="data-form" data-form="${formType}"><div class="form-grid">${contents}</div><div class="modal-actions"><button type="button" class="button secondary" data-action="close-modal">Cancelar</button><button type="submit" class="button primary">${submitLabel}</button></div></form></section></div>`
+}
+function closeModal() { state.modal = ''; const root = document.querySelector('#modal-root'); if (root) root.innerHTML = '' }
+
+function openClientForm(row = null) {
+  showModal(row ? 'Editar cliente' : 'Novo cliente', 'Informações para identificar e atender melhor.', 'client', `${field('Nome completo', 'name', 'text', row?.name, { required: true, wide: true, placeholder: 'Ex.: Marina Costa' })}${field('Telefone', 'phone', 'tel', row?.phone, { placeholder: '(00) 00000-0000' })}${field('Observações', 'notes', 'textarea', row?.notes, { wide: true, placeholder: 'Preferências, nível de jogo...' })}<input type="hidden" name="id" value="${row?.id || ''}">`)
+}
+function openProductForm(row = null) {
+  showModal(row ? 'Editar produto' : 'Novo produto', 'Cadastre itens para adicionar às comandas.', 'product', `${field('Nome do produto', 'name', 'text', row?.name, { required: true, wide: true })}${field('Categoria', 'category', 'select', row?.category || 'Bebidas', { required: true, items: [['Bebidas', 'Bebidas'], ['Alimentos', 'Alimentos'], ['Acessórios', 'Acessórios'], ['Outros', 'Outros']] })}${field('Preço', 'price', 'number', row?.price ?? 0, { required: true, step: '0.01', min: '0' })}${field('Disponível para venda', 'active', 'checkbox', row?.active !== false, { wide: true })}<input type="hidden" name="id" value="${row?.id || ''}">`)
+}
+function openGameForm(row = null) {
+  const courtOptions = state.data.courts.map((court) => [court.id, court.name])
+  const clientOptions = [['', 'Sem cliente vinculado'], ...state.data.clients.map((client) => [client.id, client.name])]
+  const options = `${field('Data', 'date', 'date', row?.date || state.day, { required: true })}${field('Horário inicial', 'start_time', 'time', row?.start_time || '08:00', { required: true })}${field('Quadra', 'court_id', 'select', row?.court_id || courtOptions[0]?.[0], { required: true, items: courtOptions.length ? courtOptions : [['', 'Cadastre uma quadra']] })}${field('Duração (horas)', 'hours', 'number', row?.hours || 1, { required: true, min: 0.5, step: 0.5 })}${field('Valor (R$)', 'price', 'number', row?.price || 0, { required: true, min: 0, step: '0.01' })}${field('Cliente', 'client_id', 'select', row?.client_id || '', { items: clientOptions, wide: true })}${field('Observações', 'notes', 'textarea', row?.notes, { wide: true })}${field('Adicionar o valor a uma comanda', 'add_to_order', 'checkbox', false, { wide: true })}<input type="hidden" name="id" value="${row?.id || ''}">`
+  showModal(row ? 'Editar jogo' : 'Registrar jogo', 'Registre a partida. O horário final é calculado pela duração.', 'game', options)
+}
+function openBookingForm(courtId = '', start = '08:00', booking = null) {
+  const clientOptions = [['', 'Reserva sem cliente'], ...state.data.clients.map((client) => [client.id, client.name])]
+  const courtOptions = state.data.courts.filter((court) => court.active !== false).map((court) => [court.id, court.name])
+  let durations = Array.from({ length: 32 }, (_, index) => (index + 1) * 30)
+  const durationOptions = durations.map((minutes) => [minutes, minutes >= 60 ? `${minutes / 60}h${minutes % 60 ? '30' : ''}` : '30 min'])
+  const selectedDuration = booking ? (parseInt(booking.end_time.slice(0, 2)) * 60 + parseInt(booking.end_time.slice(3, 5))) - (parseInt(booking.start_time.slice(0, 2)) * 60 + parseInt(booking.start_time.slice(3, 5))) : 60
+  const contents = `${field('Data', 'date', 'date', booking?.date || state.day, { required: true })}${field('Quadra', 'court_id', 'select', booking?.court_id || courtId || courtOptions[0]?.[0], { required: true, items: courtOptions })}${field('Horário inicial', 'start_time', 'time', booking ? time(booking.start_time) : start, { required: true })}${field('Duração', 'duration_minutes', 'select', selectedDuration, { required: true, items: durationOptions })}<div class="booking-end-preview wide" data-end-preview></div>${field('Cliente', 'client_id', 'select', booking?.client_id || '', { items: clientOptions, wide: true })}${field('Observações', 'notes', 'textarea', booking?.notes, { wide: true })}<input type="hidden" name="id" value="${booking?.id || ''}">`
+  showModal(booking ? 'Editar reserva' : 'Nova reserva', 'O sistema verifica conflitos também no banco de dados.', 'booking', contents)
+  updateBookingPreview()
+}
+function updateBookingPreview() {
+  const form = document.querySelector('#data-form[data-form="booking"]')
+  const preview = form?.querySelector('[data-end-preview]')
+  if (!form || !preview) return
+  try {
+    preview.textContent = `Horário final · ${calculateEndTime(form.elements.start_time.value, Number(form.elements.duration_minutes.value))}`
+    preview.classList.remove('invalid')
+  } catch (error) {
+    preview.textContent = error.message
+    preview.classList.add('invalid')
+  }
+}
+function openOrderForm() {
+  const clients = state.data.clients.map((client) => [client.id, client.name])
+  showModal('Abrir comanda', 'Escolha o cliente para iniciar o consumo.', 'order', `${field('Cliente', 'client_id', 'select', '', { required: true, wide: true, items: clients })}`)
+}
+function openOrderItemForm(orderId) {
+  const productOptions = state.data.products.filter((product) => product.active !== false).map((product) => [product.id, `${product.name} · ${money(product.price)}`])
+  const gameOptions = state.data.games.filter((game) => game.client_id === byId(state.data.orders, orderId)?.client_id).map((game) => [game.id, `${dateBR(game.date)} · Jogo ${money(game.price)}`])
+  const options = [['product', 'Produto'], ['game', 'Jogo']]
+  showModal('Adicionar à comanda', 'Selecione um produto ou jogo registrado.', 'order-item', `${field('Tipo de item', 'item_type', 'select', 'product', { required: true, items: options })}<div class="item-choice-field"><label>Produto<select name="product_id">${productOptions.map(([id, label]) => `<option value="${id}">${escapeHtml(label)}</option>`).join('')}</select></label><label>Jogo<select name="game_id"><option value="">Escolher jogo</option>${gameOptions.map(([id, label]) => `<option value="${id}">${escapeHtml(label)}</option>`).join('')}</select></label></div>${field('Quantidade', 'quantity', 'number', 1, { required: true, min: 1, step: 1 })}<input type="hidden" name="order_id" value="${orderId}">`)
+}
+function openPaymentForm(order) {
+  const balance = Math.max(0, orderTotal(order.id) - state.data.payments.filter((item) => item.order_id === order.id).reduce((sum, item) => sum + Number(item.amount), 0))
+  showModal('Registrar pagamento', `Saldo desta comanda: ${money(balance)}.`, 'payment', `${field('Valor recebido (R$)', 'amount', 'number', balance.toFixed(2), { required: true, min: '0.01', step: '0.01' })}${field('Forma de pagamento', 'method', 'select', 'pix', { required: true, items: [['pix', 'Pix'], ['debit', 'Cartão de débito'], ['credit', 'Cartão de crédito'], ['cash', 'Dinheiro'], ['other', 'Outro']] })}<input type="hidden" name="order_id" value="${order.id}">`)
+}
+
+async function saveForm(form) {
+  const type = form.dataset.form
+  const data = Object.fromEntries(new FormData(form).entries())
+  if (type === 'client') {
+    const payload = { name: data.name.trim(), phone: data.phone || null, notes: data.notes || null }
+    const query = data.id ? supabase.from('clients').update(payload).eq('id', data.id) : supabase.from('clients').insert(payload)
+    await checked(query)
+  } else if (type === 'product') {
+    const payload = { name: data.name.trim(), category: data.category, price: Number(data.price), active: form.elements.active.checked }
+    await checked(data.id ? supabase.from('products').update(payload).eq('id', data.id) : supabase.from('products').insert(payload))
+  } else if (type === 'game') {
+    const hours = Number(data.hours)
+    const payload = { date: data.date, start_time: data.start_time, end_time: calculateEndTime(data.start_time, hours * 60), court_id: data.court_id, hours, price: Number(data.price), client_id: data.client_id || null, notes: data.notes || null }
+    let game
+    if (data.id) { await checked(supabase.from('games').update(payload).eq('id', data.id)); game = { id: data.id, ...payload } }
+    else { game = await checked(supabase.from('games').insert(payload).select().single()) }
+    if (form.elements.add_to_order?.checked && payload.client_id) await addGameToOrder(game, payload.client_id)
+  } else if (type === 'booking') {
+    const endTime = calculateEndTime(data.start_time, Number(data.duration_minutes))
+    const candidate = { id: data.id || null, court_id: data.court_id, date: data.date, start_time: data.start_time, end_time: endTime }
+    if (hasBookingConflict(state.data.bookings, candidate)) throw new Error('Conflito: este horário já está reservado nesta quadra.')
+    const args = { p_booking_id: data.id || null, p_court_id: data.court_id, p_client_id: data.client_id || null, p_date: data.date, p_start_time: `${data.start_time}:00`, p_duration_minutes: Number(data.duration_minutes), p_notes: data.notes || null }
+    const result = await checked(supabase.rpc('save_booking', args))
+    state.day = data.date
+    if (result?.error) throw result.error
+  } else if (type === 'order') {
+    await checked(supabase.from('orders').insert({ client_id: data.client_id, status: 'open' }))
+  } else if (type === 'order-item') {
+    const order = byId(state.data.orders, data.order_id)
+    let payload
+    if (data.item_type === 'product') {
+      const product = byId(state.data.products, data.product_id)
+      if (!product) throw new Error('Cadastre um produto disponível antes de adicionar à comanda.')
+      payload = { order_id: order.id, item_type: 'product', reference_id: product.id, description: product.name, unit_price: product.price, quantity: Number(data.quantity) }
+    } else {
+      const game = byId(state.data.games, data.game_id)
+      if (!game) throw new Error('Selecione um jogo registrado para adicionar à comanda.')
+      payload = { order_id: order.id, item_type: 'game', reference_id: game.id, description: `Jogo · ${dateBR(game.date)}`, unit_price: game.price, quantity: Number(data.quantity) }
+    }
+    await checked(supabase.from('order_items').insert(payload))
+  } else if (type === 'payment') {
+    const order = byId(state.data.orders, data.order_id)
+    const amount = Number(data.amount)
+    const previouslyPaid = state.data.payments.filter((item) => item.order_id === order.id).reduce((sum, item) => sum + Number(item.amount), 0)
+    const total = orderTotal(order.id)
+    if (amount > total - previouslyPaid + 0.01) throw new Error('O pagamento não pode ser maior que o saldo da comanda.')
+    await checked(supabase.rpc('register_payment', { p_order_id: order.id, p_amount: amount, p_method: data.method }))
+  }
+  closeModal()
+  toast('Alterações salvas com sucesso.')
+  await loadData()
+}
+async function addGameToOrder(game, clientId) {
+  let order = state.data.orders.find((item) => item.client_id === clientId && item.status !== 'paid' && item.status !== 'cancelled')
+  if (!order) order = await checked(supabase.from('orders').insert({ client_id: clientId, status: 'open' }).select().single())
+  await checked(supabase.from('order_items').insert({ order_id: order.id, item_type: 'game', reference_id: game.id, description: `Jogo · ${dateBR(game.date)}`, unit_price: game.price, quantity: 1 }))
+}
+async function checked(query) { const result = await query; if (result?.error) throw result.error; return result?.data }
+
+async function handleClick(event) {
+  const target = event.target.closest('[data-page], [data-action]')
+  if (!target) return
+  if (target.dataset.page) { state.page = target.dataset.page; state.search = ''; state.selectedOrder = null; render(); return }
+  const { action, id } = target.dataset
+  try {
+    if (action === 'logout') { await supabase.auth.signOut(); state.user = null; renderLogin() }
+    else if (action === 'new-client') openClientForm()
+    else if (action === 'new-product') openProductForm()
+    else if (action === 'new-game') openGameForm()
+    else if (action === 'new-booking') openBookingForm()
+    else if (action === 'new-order') openOrderForm()
+    else if (action === 'slot-book') openBookingForm(target.dataset.court, target.dataset.time)
+    else if (action === 'booking-details') { const booking = byId(state.data.bookings, id); if (booking) openBookingDetails(booking) }
+    else if (action === 'edit-client') openClientForm(byId(state.data.clients, id))
+    else if (action === 'edit-product') openProductForm(byId(state.data.products, id))
+    else if (action === 'edit-game') openGameForm(byId(state.data.games, id))
+    else if (action === 'delete-client') await removeRow('clients', id, 'Excluir este cliente? Comandas e jogos associados podem impedir a exclusão.')
+    else if (action === 'delete-game') await removeRow('games', id, 'Excluir este jogo?')
+    else if (action === 'toggle-product') { const product = byId(state.data.products, id); await checked(supabase.from('products').update({ active: !product.active }).eq('id', id)); await loadData() }
+    else if (action === 'open-order') { state.selectedOrder = id; render() }
+    else if (action === 'back-orders') { state.selectedOrder = null; render() }
+    else if (action === 'add-order-item') {
+      const order = byId(state.data.orders, id)
+      if (!['open', 'partial'].includes(order?.status)) throw new Error('Esta comanda já foi encerrada.')
+      openOrderItemForm(id)
+    }
+    else if (action === 'pay-order') openPaymentForm(byId(state.data.orders, id))
+    else if (action === 'quantity') await changeQuantity(id, Number(target.dataset.delta))
+    else if (action === 'remove-item') await removeRow('order_items', id, 'Remover este item da comanda?')
+    else if (action === 'cancel-order') { if (confirm('Cancelar esta comanda?')) { await checked(supabase.rpc('cancel_order', { p_order_id: id })); await loadData() } }
+    else if (action === 'day-shift') { const date = new Date(`${state.day}T12:00:00`); date.setDate(date.getDate() + Number(target.dataset.delta)); state.day = localDate(date); render() }
+    else if (action === 'day-today') { state.day = today(); render() }
+    else if (action === 'close-modal') { if (target === event.target || target.classList.contains('modal-close')) closeModal() }
+    else if (action === 'cancel-booking') { if (confirm('Cancelar esta reserva e liberar o horário?')) { await checked(supabase.rpc('cancel_booking', { p_booking_id: id })); closeModal(); await loadData(); toast('Reserva cancelada e horário liberado.') } }
+    else if (action === 'edit-booking') { const booking = byId(state.data.bookings, id); closeModal(); openBookingForm('', '', booking) }
+  } catch (error) { toast(error.message || 'Não foi possível concluir a ação.', true) }
+}
+function openBookingDetails(booking) {
+  const client = byId(state.data.clients, booking.client_id)?.name || booking.customer_name || 'Reserva sem cliente'
+  const duration = (new Date(`2000-01-01T${booking.end_time}`) - new Date(`2000-01-01T${booking.start_time}`)) / 60000
+  showModal('Detalhes da reserva', `${dateBR(booking.date)} · ${time(booking.start_time)}–${time(booking.end_time)}`, 'booking-details', `<div class="booking-detail"><span>Cliente</span><b>${escapeHtml(client)}</b><span>Quadra</span><b>${escapeHtml(byId(state.data.courts, booking.court_id)?.name || '—')}</b><span>Duração</span><b>${duration} minutos</b><span>Observações</span><b>${escapeHtml(booking.notes || '—')}</b></div><input type="hidden" name="id" value="${booking.id}">`, 'Fechar')
+  const form = document.querySelector('#data-form'); form?.querySelector('.modal-actions')?.insertAdjacentHTML('afterbegin', `<button type="button" class="button secondary" data-action="edit-booking" data-id="${booking.id}">Editar</button><button type="button" class="button danger" data-action="cancel-booking" data-id="${booking.id}">Cancelar e liberar</button>`)
+  form?.querySelector('button[type="submit"]')?.setAttribute('data-action', 'close-modal')
+}
+async function removeRow(table, id, question) {
+  if (table === 'order_items') {
+    const item = byId(state.data.items, id)
+    const order = byId(state.data.orders, item?.order_id)
+    if (!['open', 'partial'].includes(order?.status)) throw new Error('Esta comanda já foi encerrada.')
+  }
+  if (!confirm(question)) return
+  await checked(supabase.from(table).delete().eq('id', id))
+  if (table === 'orders') state.selectedOrder = null
+  await loadData()
+  toast('Registro removido.')
+}
+async function changeQuantity(id, delta) {
+  const item = byId(state.data.items, id)
+  const order = byId(state.data.orders, item?.order_id)
+  if (!['open', 'partial'].includes(order?.status)) throw new Error('Esta comanda já foi encerrada.')
+  const quantity = item.quantity + delta
+  if (quantity < 1) return
+  await checked(supabase.from('order_items').update({ quantity }).eq('id', id))
+  await loadData()
+}
+
+app.addEventListener('click', handleClick)
+app.addEventListener('submit', async (event) => {
+  event.preventDefault()
+  if (event.target.id === 'auth-form') {
+    const values = new FormData(event.target)
+    const { error } = await supabase.auth.signInWithPassword({ email: values.get('email'), password: values.get('password') })
+    if (error) toast('E-mail ou senha incorretos.', true)
+    return
+  }
+  if (event.target.id === 'data-form') {
+    if (event.target.dataset.form === 'booking-details') { closeModal(); return }
+    try { await saveForm(event.target) } catch (error) { toast(error.message || 'Não foi possível salvar.', true) }
+  }
+})
+app.addEventListener('input', (event) => {
+  if (event.target.matches('#data-form [name="start_time"]')) updateBookingPreview()
+  if (event.target.matches('[data-search]')) {
+    state.search = event.target.value
+    const selection = event.target.selectionStart
+    render()
+    const search = document.querySelector('[data-search]')
+    search?.focus()
+    search?.setSelectionRange(selection, selection)
+  }
+})
+app.addEventListener('change', (event) => {
+  if (event.target.matches('#data-form [name="duration_minutes"], #data-form [name="start_time"]')) updateBookingPreview()
+  if (event.target.matches('[data-day]')) { state.day = event.target.value || today(); render() }
+  if (event.target.matches('[data-date-filter]')) { state.dateFilter = event.target.value; render() }
+})
+
+if (!configured) renderSetup()
+else {
+  supabase.auth.getSession().then(async ({ data }) => {
+    state.user = data.session?.user || null
+    if (state.user) {
+      try { await loadData() } catch (error) { render(); toast(`Erro ao carregar dados: ${error.message}`, true) }
+    } else renderLogin()
+  })
+  supabase.auth.onAuthStateChange((_event, session) => {
+    state.user = session?.user || null
+    if (!state.user) renderLogin()
+    else loadData().catch((error) => toast(error.message, true))
+  })
+}
