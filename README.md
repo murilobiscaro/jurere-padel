@@ -2,6 +2,8 @@
 
 Aplicação web leve para operação diária do clube: clientes, jogos, produtos, comandas, reservas de quadra e histórico. Feita com JavaScript, HTML, CSS, Vite e Supabase. O frontend é estático e pode ser publicado no GitHub Pages.
 
+**Acessar o sistema web:** [Jurere Padel · Gestão do Clube](https://murilobiscaro.github.io/jurere-padel/)
+
 ## Requisitos
 
 - Node.js 22 ou superior e npm.
