@@ -214,11 +214,16 @@ async function saveForm(form) {
   const data = Object.fromEntries(new FormData(form).entries())
   if (type === 'client') {
     const payload = { name: data.name.trim(), phone: data.phone || null, notes: data.notes || null }
-    const query = data.id ? supabase.from('clients').update(payload).eq('id', data.id) : supabase.from('clients').insert(payload)
+    const query = data.id
+      ? supabase.from('clients').update(payload).eq('id', data.id).select('id').single()
+      : supabase.from('clients').insert(payload).select('id').single()
     await checked(query)
   } else if (type === 'product') {
     const payload = { name: data.name.trim(), category: data.category, price: Number(data.price), active: form.elements.active.checked }
-    await checked(data.id ? supabase.from('products').update(payload).eq('id', data.id) : supabase.from('products').insert(payload))
+    const query = data.id
+      ? supabase.from('products').update(payload).eq('id', data.id).select('id').single()
+      : supabase.from('products').insert(payload).select('id').single()
+    await checked(query)
   } else if (type === 'game') {
     const hours = Number(data.hours)
     const payload = { date: data.date, start_time: data.start_time, end_time: calculateEndTime(data.start_time, hours * 60), court_id: data.court_id, hours, price: Number(data.price), client_id: data.client_id || null, notes: data.notes || null }
@@ -257,9 +262,9 @@ async function saveForm(form) {
     if (amount > total - previouslyPaid + 0.01) throw new Error('O pagamento não pode ser maior que o saldo da comanda.')
     await checked(supabase.rpc('register_payment', { p_order_id: order.id, p_amount: amount, p_method: data.method }))
   }
+  await loadData()
   closeModal()
   toast('Alterações salvas com sucesso.')
-  await loadData()
 }
 async function addGameToOrder(game, clientId) {
   let order = state.data.orders.find((item) => item.client_id === clientId && item.status !== 'paid' && item.status !== 'cancelled')
