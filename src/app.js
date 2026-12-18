@@ -13,7 +13,7 @@ const navItems = [
   ['products', 'Produtos e bebidas', '▤'], ['orders', 'Comandas', '▣'],
   ['schedule', 'Agenda das Quadras', '▦'], ['history', 'Histórico', '◷'],
 ]
-const state = { page: 'home', user: null, data: emptyData(), modal: '', selectedOrder: null, day: today(), search: '', dateFilter: '' }
+const state = { page: 'home', user: null, recoveringPassword: false, data: emptyData(), modal: '', selectedOrder: null, day: today(), search: '', dateFilter: '' }
 
 function emptyData() { return { clients: [], courts: [], products: [], bookings: [], games: [], orders: [], items: [], payments: [] } }
 function today() { return localDate(new Date()) }
@@ -49,7 +49,11 @@ function renderSetup() {
 }
 
 function renderLogin() {
-  app.innerHTML = `<main class="login-screen"><div class="login-art"><div class="brand-mark">JP</div><div class="art-copy"><span>CLUBE JURERÊ</span><h1>O jogo acontece<br>na quadra. O resto,<br><em>deixa com a gente.</em></h1><p>Gestão simples para aproveitar melhor cada partida.</p></div><span class="court-lines"></span></div><div class="login-panel"><div class="login-form-wrap"><span class="eyebrow">ÁREA DA EQUIPE</span><h2>Bem-vindo de volta</h2><p>Entre para acessar a gestão do clube.</p><form id="auth-form"><label>E-mail<input name="email" type="email" autocomplete="email" required placeholder="voce@clube.com"></label><label>Senha<input name="password" type="password" autocomplete="current-password" required minlength="6" placeholder="Sua senha"></label><button class="button primary full" type="submit">Entrar <span>→</span></button></form><small class="login-help">Acesso criado pela administração do Supabase.</small></div><div class="login-foot">JURERÊ PADEL <span>GESTÃO DO CLUBE</span></div></div></main><div class="toast"></div>`
+  app.innerHTML = `<main class="login-screen"><div class="login-art"><div class="brand-mark">JP</div><div class="art-copy"><span>CLUBE JURERÊ</span><h1>O jogo acontece<br>na quadra. O resto,<br><em>deixa com a gente.</em></h1><p>Gestão simples para aproveitar melhor cada partida.</p></div><span class="court-lines"></span></div><div class="login-panel"><div class="login-form-wrap"><span class="eyebrow">ÁREA DA EQUIPE</span><h2>Bem-vindo de volta</h2><p>Entre para acessar a gestão do clube.</p><form id="auth-form"><label>E-mail<input name="email" type="email" autocomplete="email" required placeholder="voce@clube.com"></label><label>Senha<input name="password" type="password" autocomplete="current-password" required minlength="6" placeholder="Sua senha"></label><button class="button primary full" type="submit">Entrar <span>→</span></button><button class="text-button" type="button" data-action="forgot-password">Esqueci minha senha</button></form><small class="login-help">Acesso criado pela administração do Supabase.</small></div><div class="login-foot">JURERÊ PADEL <span>GESTÃO DO CLUBE</span></div></div></main><div class="toast"></div>`
+}
+
+function renderPasswordRecovery() {
+  app.innerHTML = `<main class="login-screen"><div class="login-art"><div class="brand-mark">JP</div><div class="art-copy"><span>CLUBE JURERÊ</span><h1>Uma nova senha<br>e você volta<br><em>para o jogo.</em></h1><p>Escolha uma senha nova e exclusiva para sua conta.</p></div><span class="court-lines"></span></div><div class="login-panel"><div class="login-form-wrap"><span class="eyebrow">RECUPERAÇÃO DE ACESSO</span><h2>Defina sua senha</h2><p>Crie uma senha nova. Não reutilize a senha que você compartilhou no chat.</p><form id="password-recovery-form"><label>Nova senha<input name="password" type="password" autocomplete="new-password" required minlength="10" placeholder="Pelo menos 10 caracteres"></label><label>Confirme a nova senha<input name="confirmation" type="password" autocomplete="new-password" required minlength="10" placeholder="Digite novamente"></label><button class="button primary full" type="submit">Salvar nova senha <span>→</span></button></form></div><div class="login-foot">JURERÊ PADEL <span>GESTÃO DO CLUBE</span></div></div></main><div class="toast"></div>`
 }
 
 function render() {
@@ -263,7 +267,15 @@ async function handleClick(event) {
   if (target.dataset.page) { state.page = target.dataset.page; state.search = ''; state.selectedOrder = null; render(); return }
   const { action, id } = target.dataset
   try {
-    if (action === 'logout') { await supabase.auth.signOut(); state.user = null; renderLogin() }
+    if (action === 'forgot-password') {
+      const email = document.querySelector('#auth-form [name="email"]')?.value.trim()
+      if (!email) { toast('Informe seu e-mail para receber o link de recuperação.', true); document.querySelector('#auth-form [name="email"]')?.focus(); return }
+      const redirectTo = `${window.location.origin}${window.location.pathname}`
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
+      if (error) throw error
+      toast('Se o e-mail estiver cadastrado, enviaremos um link para criar uma senha nova.')
+    }
+    else if (action === 'logout') { await supabase.auth.signOut(); state.user = null; renderLogin() }
     else if (action === 'new-client') openClientForm()
     else if (action === 'new-product') openProductForm()
     else if (action === 'new-game') openGameForm()
@@ -333,6 +345,17 @@ app.addEventListener('submit', async (event) => {
     if (error) toast('E-mail ou senha incorretos.', true)
     return
   }
+  if (event.target.id === 'password-recovery-form') {
+    const values = new FormData(event.target)
+    const password = values.get('password')
+    if (password !== values.get('confirmation')) { toast('As senhas não correspondem.', true); return }
+    const { error } = await supabase.auth.updateUser({ password })
+    if (error) { toast(error.message || 'Não foi possível atualizar a senha.', true); return }
+    state.recoveringPassword = false
+    toast('Senha atualizada. Entrando no sistema...')
+    try { await loadData() } catch (loadError) { toast(`Senha atualizada, mas houve um erro ao carregar os dados: ${loadError.message}`, true) }
+    return
+  }
   if (event.target.id === 'data-form') {
     if (event.target.dataset.form === 'booking-details') { closeModal(); return }
     try { await saveForm(event.target) } catch (error) { toast(error.message || 'Não foi possível salvar.', true) }
@@ -363,9 +386,12 @@ else {
       try { await loadData() } catch (error) { render(); toast(`Erro ao carregar dados: ${error.message}`, true) }
     } else renderLogin()
   })
-  supabase.auth.onAuthStateChange((_event, session) => {
+  supabase.auth.onAuthStateChange((event, session) => {
     state.user = session?.user || null
-    if (!state.user) renderLogin()
+    if (event === 'PASSWORD_RECOVERY') { state.recoveringPassword = true; renderPasswordRecovery() }
+    else if (event === 'USER_UPDATED' && state.recoveringPassword) { state.recoveringPassword = false; loadData().catch((error) => toast(error.message, true)) }
+    else if (state.recoveringPassword) renderPasswordRecovery()
+    else if (!state.user) renderLogin()
     else loadData().catch((error) => toast(error.message, true))
   })
 }
