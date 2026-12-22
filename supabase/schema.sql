@@ -57,7 +57,7 @@ create table if not exists public.games (
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
   number text not null unique default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6)),
-  client_id uuid not null references public.clients(id) on delete restrict,
+  client_id uuid references public.clients(id) on delete set null,
   status text not null default 'open' check (status in ('open', 'partial', 'paid', 'cancelled')),
   created_at timestamptz not null default now()
 );
