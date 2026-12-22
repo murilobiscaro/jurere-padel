@@ -439,3 +439,16 @@ tbody td { font-size: 16px; }
   .order-line> b { font-size: 16px; }
   .command-finish { padding: 0 7px; font-size: 11px; }
 }
+
+/* Cartao de comanda: nome, valor e estado ativo em primeiro plano */
+.command-card-top .command-number { color: #536a5c; font-size: 10px; font-weight: 600; }
+.command-card-top .status-badge.available { color: #145b36; background: #e4f6e9; font-size: 11px; font-weight: 700; }
+.command-card-top .status-badge.available::before { width: 8px; height: 8px; background: #24ed68; box-shadow: 0 0 0 2px #c8f8d6, 0 0 9px rgba(25, 227, 88, .9); }
+.command-client { color: #075b35; font-size: 19px; font-weight: 800; }
+.command-card-total { color: #00a84f; font-size: 24px; font-weight: 800; }
+.command-card-details { color: #697b6f; font-size: 11px; }
+.command-card-hint { color: #64776a; font-size: 10px; }
+@media (max-width: 760px) {
+  .command-client { font-size: 18px; }
+  .command-card-total { font-size: 23px; }
+}
