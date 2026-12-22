@@ -247,11 +247,20 @@ function openOrderForm() {
   showModal('Abrir comanda', 'Escolha o cliente para iniciar o consumo.', 'order', `${field('Cliente', 'client_id', 'select', '', { required: true, wide: true, items: clients })}`)
 }
 function openOrderItemForm(orderId) {
-  const productOptions = state.data.products.filter((product) => product.active !== false).map((product) => [product.id, `${product.name} · ${money(product.price)}`])
-  const gameOptions = state.data.games.filter((game) => game.client_id === byId(state.data.orders, orderId)?.client_id).map((game) => [game.id, `${dateBR(game.date)} · Jogo ${money(game.price)}`])
-  const options = [['product', 'Produto'], ['game', 'Jogo']]
-  showModal('Adicionar à comanda', 'Selecione um produto ou jogo registrado.', 'order-item', `${field('Tipo de item', 'item_type', 'select', 'product', { required: true, items: options })}<div class="item-choice-field"><label>Produto<select name="product_id">${productOptions.map(([id, label]) => `<option value="${id}">${escapeHtml(label)}</option>`).join('')}</select></label><label>Jogo<select name="game_id"><option value="">Escolher jogo</option>${gameOptions.map(([id, label]) => `<option value="${id}">${escapeHtml(label)}</option>`).join('')}</select></label></div>${field('Quantidade', 'quantity', 'number', 1, { required: true, min: 1, step: 1 })}<input type="hidden" name="order_id" value="${orderId}">`)
+  const products = state.data.products.filter((product) => product.active !== false)
+  const rows = products.map((product) => `<div class="consumption-row">
+    <div class="consumption-product"><b>${escapeHtml(product.name)}</b><span>${escapeHtml(product.category || 'Produto')} ? ${money(product.price)}</span></div>
+    <div class="consumption-controls"><button type="button" data-action="consumption-quantity" data-product="${product.id}" data-delta="-1" aria-label="Retirar ${escapeHtml(product.name)}">?</button><span data-quantity-for="${product.id}">0</span><button type="button" data-action="consumption-quantity" data-product="${product.id}" data-delta="1" aria-label="Adicionar ${escapeHtml(product.name)}">+</button></div>
+    <input type="hidden" name="quantity_${product.id}" value="0">
+  </div>`).join('')
+  const contents = products.length
+    ? `<input type="hidden" name="order_id" value="${orderId}"><div class="consumption-list">${rows}</div><p class="consumption-help">Use + para adicionar e ? para retirar unidades.</p>`
+    : `<input type="hidden" name="order_id" value="${orderId}"><div class="consumption-empty">Nenhum produto ativo cadastrado. Cadastre produtos antes de adicionar consumo.</div>`
+  showModal('Adicionar consumo', 'Escolha os produtos e ajuste as quantidades.', 'order-consumption', contents, 'Adicionar selecionados')
+  const submit = document.querySelector('#data-form button[type="submit"]')
+  if (submit) submit.disabled = products.length === 0
 }
+
 function openPaymentForm(order) {
   const balance = Math.max(0, orderTotal(order.id) - state.data.payments.filter((item) => item.order_id === order.id).reduce((sum, item) => sum + Number(item.amount), 0))
   showModal('Registrar pagamento', `Saldo desta comanda: ${money(balance)}.`, 'payment', `${field('Valor recebido (R$)', 'amount', 'number', balance.toFixed(2), { required: true, min: '0.01', step: '0.01' })}${field('Forma de pagamento', 'method', 'select', 'pix', { required: true, items: [['pix', 'Pix'], ['debit', 'Cartão de débito'], ['credit', 'Cartão de crédito'], ['cash', 'Dinheiro'], ['other', 'Outro']] })}<input type="hidden" name="order_id" value="${order.id}">`)
@@ -299,19 +308,19 @@ async function saveForm(form) {
     if (result?.error) throw result.error
   } else if (type === 'order') {
     await checked(supabase.from('orders').insert({ client_id: data.client_id, status: 'open' }))
-  } else if (type === 'order-item') {
+  } else if (type === 'order-consumption') {
     const order = byId(state.data.orders, data.order_id)
-    let payload
-    if (data.item_type === 'product') {
-      const product = byId(state.data.products, data.product_id)
-      if (!product) throw new Error('Cadastre um produto disponível antes de adicionar à comanda.')
-      payload = { order_id: order.id, item_type: 'product', reference_id: product.id, description: product.name, unit_price: product.price, quantity: Number(data.quantity) }
-    } else {
-      const game = byId(state.data.games, data.game_id)
-      if (!game) throw new Error('Selecione um jogo registrado para adicionar à comanda.')
-      payload = { order_id: order.id, item_type: 'game', reference_id: game.id, description: `Jogo · ${dateBR(game.date)}`, unit_price: game.price, quantity: Number(data.quantity) }
-    }
-    await checked(supabase.from('order_items').insert(payload))
+    if (!order || !['open', 'partial'].includes(order.status)) throw new Error('Esta comanda nao esta aberta para consumo.')
+    const payloads = Object.entries(data)
+      .filter(([name, quantity]) => name.startsWith('quantity_') && Number(quantity) > 0)
+      .map(([name, quantity]) => {
+        const productId = name.slice('quantity_'.length)
+        const product = byId(state.data.products, productId)
+        if (!product || product.active === false) throw new Error('Um produto selecionado nao esta mais disponivel.')
+        return { order_id: order.id, item_type: 'product', reference_id: product.id, description: product.name, unit_price: product.price, quantity: Number(quantity) }
+      })
+    if (!payloads.length) throw new Error('Selecione pelo menos um produto usando o botao +.')
+    await checked(supabase.from('order_items').insert(payloads))
   } else if (type === 'payment') {
     const order = byId(state.data.orders, data.order_id)
     const amount = Number(data.amount)
@@ -373,6 +382,18 @@ async function handleClick(event) {
       openOrderItemForm(id)
     }
     else if (action === 'pay-order') openPaymentForm(byId(state.data.orders, id))
+    else if (action === 'consumption-quantity') {
+      const productId = target.dataset.product
+      const field = document.querySelector(`#data-form [name="quantity_${productId}"]`)
+      const display = document.querySelector(`[data-quantity-for="${productId}"]`)
+      if (field && display) {
+        field.value = String(Math.max(0, Number(field.value) + Number(target.dataset.delta)))
+        display.textContent = field.value
+        const hasSelection = [...document.querySelectorAll('#data-form input[name^="quantity_"]')].some((input) => Number(input.value) > 0)
+        const submit = document.querySelector('#data-form button[type="submit"]')
+        if (submit) submit.disabled = !hasSelection
+      }
+    }
     else if (action === 'quantity') await changeQuantity(id, Number(target.dataset.delta))
     else if (action === 'remove-item') await removeRow('order_items', id, 'Remover este item da comanda?')
     else if (action === 'cancel-order') { if (confirm('Cancelar esta comanda?')) { await checked(supabase.rpc('cancel_order', { p_order_id: id })); await loadData() } }
