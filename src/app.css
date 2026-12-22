@@ -7,3 +7,139 @@
 @media(max-width:760px){.toolbar-filters{width:100%;gap:6px}.table-toolbar:has(.toolbar-filters){align-items:flex-start;flex-direction:column}.toolbar-filters .search-box{flex:1;width:auto;min-width:0}.toolbar-filters .date-filter{flex:0 0 145px;width:145px}.toolbar-filters .date-filter input{font-size:9px}}
 .booking-end-preview{grid-column:1/-1;margin-top:-3px;padding:10px 12px;border-radius:7px;background:#edf6f0;color:#347554;font-size:10px;font-weight:700}.booking-end-preview.invalid{background:#fff1ee;color:#aa4d40}
 .form-error{margin-top:14px;padding:10px 12px;border-radius:7px;background:#fff1ee;border:1px solid #f1cfc7;color:#9d3f33;font-size:11px;line-height:1.45}.form-error[hidden]{display:none}.button:disabled{opacity:.65;cursor:wait;transform:none}
+
+/* Acessibilidade: leitura confortável e controles fáceis de localizar */
+:root {
+  font-size: 18px;
+  --ink: #14251d;
+  --muted: #46584e;
+  --line: #c8d6cd;
+  --green: #126b45;
+  --green-dark: #0b5133;
+  --pale: #dff2e6;
+  --surface: #fff;
+  --shadow: 0 12px 32px rgba(18, 45, 29, .12);
+}
+
+body { color: var(--ink); background: #f3f7f3; }
+button, input, select, textarea { font-size: 1rem; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 4px solid #e18b00;
+  outline-offset: 3px;
+}
+.brand b { font-size: 18px; }
+.brand small { font-size: 12px; color: #40574a; }
+.side-label, .eyebrow { font-size: 12px; color: #40574a; letter-spacing: 1px; }
+.nav-link { min-height: 54px; height: auto; font-size: 16px; color: #263a2e; font-weight: 600; }
+.nav-link.active { background: #d8f0df; color: #064d2d; box-shadow: inset 4px 0 #126b45; }
+.nav-icon { font-size: 23px; color: #334e3c; }
+.nav-link i { font-size: 13px; }
+.club-chip b, .user-info b { font-size: 14px; }
+.club-chip small, .user-info small { font-size: 13px; color: #40574a; }
+.breadcrumbs, .today-label { font-size: 14px; color: #40574a; }
+.icon-button { width: 46px; height: 46px; font-size: 22px; color: #173b27; border-color: #9bb3a2; }
+.page-heading h1 { font-size: 36px; letter-spacing: -.5px; }
+.page-heading p { font-size: 16px; color: #40574a; line-height: 1.5; }
+.button { min-height: 50px; padding: 0 20px; border-radius: 9px; font-size: 16px; }
+.button.primary { background: #126b45; box-shadow: none; }
+.button.primary:hover { background: #0b5133; }
+.button.secondary { color: #193b28; border: 2px solid #789482; }
+.stat-card { min-height: 125px; border-color: #c3d2c7; }
+.stat-card>div>span { font-size: 14px; color: #40574a; }
+.stat-card strong { font-size: 28px; }
+.stat-card small { font-size: 13px; color: #40574a; }
+.panel { border-color: #c3d2c7; }
+.panel-heading h2, .order-summary h2 { font-size: 20px; }
+.link-button { font-size: 15px; color: #075b35; padding: 10px; }
+.mini-row { min-height: 52px; }
+.mini-time, .mini-name { font-size: 14px; color: #263a2e; }
+.court-pill { font-size: 12px; color: #145b37; }
+.mini-duration { font-size: 12px; color: #40574a; }
+.quick-actions>button { min-height: 60px; gap: 14px; }
+.quick-actions b { font-size: 15px; color: #193b28; }
+.quick-actions small { font-size: 13px; color: #40574a; }
+.quick-icon { width: 44px; height: 44px; font-size: 20px; }
+thead th { color: #344d3d; font-size: 12px; letter-spacing: .4px; }
+tbody td { font-size: 15px; color: #263a2e; }
+.type-label, .status-badge { font-size: 13px; }
+.table-toolbar { padding-left: 22px; padding-right: 22px; }
+.result-count { font-size: 14px; color: #40574a; }
+.search-box { min-height: 48px; border: 2px solid #91a999; border-radius: 9px; padding: 0 12px; }
+.search-box input { font-size: 15px; color: #14251d; }
+.search-box input::placeholder { color: #52665a; opacity: 1; }
+.row-actions button { min-height: 42px; padding: 7px 10px; font-size: 14px; }
+.muted-cell { color: #40574a; }
+.inactive-row td { color: #52665a; }
+.order-line>div:first-child b, .order-line>b { font-size: 15px; }
+.order-line small { font-size: 13px; color: #40574a; }
+.quantity-control { gap: 12px; }
+.quantity-control button { width: 38px; height: 38px; font-size: 20px; border: 2px solid #71937c; color: #124c2f; }
+.quantity-control span { font-size: 15px; }
+.order-total span, .summary-row, .payment-summary { font-size: 14px; color: #344d3d; }
+.text-button { font-size: 14px; }
+.schedule-tools, .legend { font-size: 13px; }
+.date-picker label { min-height: 44px; border-color: #91a999; }
+.date-picker input { font-size: 14px; }
+.today-button { min-height: 42px; font-size: 14px; }
+.schedule-grid { grid-template-columns: 92px repeat(var(--court-count), minmax(150px, 1fr)); }
+.time-head { font-size: 12px; color: #344d3d; }
+.court-head { min-height: 58px; }
+.court-head b { font-size: 14px; color: #193b28; }
+.court-head small { font-size: 12px; color: #40574a; }
+.time-cell { height: 40px; font-size: 12px; color: #344d3d; }
+.slot-cell { height: 40px; }
+.slot-cell.slot-start span { font-size: 12px; color: #124c2f; }
+.slot-cell.slot-start small, .schedule-note { font-size: 11px; color: #344d3d; }
+.modal { border: 2px solid #c3d2c7; }
+.modal h2 { font-size: 26px; }
+.modal-subtitle { font-size: 15px; color: #40574a; line-height: 1.5; }
+.form-grid { gap: 18px; }
+.form-field { gap: 8px; color: #263a2e; font-size: 15px; }
+.form-field input, .form-field select, .form-field textarea, .item-choice-field select {
+  min-height: 50px; height: auto; border: 2px solid #91a999; border-radius: 8px;
+  padding: 9px 12px; color: #14251d; font-size: 16px;
+}
+.form-field textarea { min-height: 100px; }
+.checkbox-field { font-size: 15px; color: #263a2e; }
+.checkbox-field input { width: 22px; height: 22px; }
+.item-choice-field label { font-size: 14px; color: #263a2e; }
+.booking-detail { font-size: 15px; }
+.booking-detail span { color: #40574a; }
+.toast { padding: 16px 22px; border-radius: 10px; font-size: 15px; }
+.setup-card h1 { font-size: 34px; }
+.setup-card>p, .setup-steps b { font-size: 16px; color: #263a2e; }
+.setup-steps small, .notice { font-size: 14px; color: #344d3d; }
+.setup-steps>span { width: 34px; height: 34px; font-size: 14px; }
+.art-copy>span { font-size: 13px; color: #fff; }
+.art-copy h1 { font-size: 44px; }
+.art-copy p { font-size: 16px; color: #fff; }
+.login-form-wrap h2 { font-size: 30px; }
+.login-form-wrap>p { font-size: 15px; color: #40574a; line-height: 1.5; }
+.login-form-wrap label { font-size: 15px; color: #263a2e; }
+.login-form-wrap input { min-height: 52px; height: auto; border: 2px solid #91a999; font-size: 16px; }
+.login-form-wrap .button { min-height: 54px; height: auto; }
+.login-help { font-size: 14px; color: #40574a; }
+
+@media (max-width: 760px) {
+  .nav-link { min-height: 58px; font-size: 11px; }
+  .nav-link span:not(.nav-icon) { max-width: 76px; }
+  .nav-icon { font-size: 21px; height: 25px; }
+  .page-heading h1 { font-size: 30px; }
+  .page-heading p { font-size: 14px; }
+  .page-heading>.button { min-height: 46px; padding: 0 12px; font-size: 13px; }
+  .stat-card>div>span { font-size: 12px; }
+  .stat-card strong { font-size: 22px; }
+  .stat-card small { font-size: 11px; }
+  .panel-heading h2, .order-summary h2 { font-size: 18px; }
+  .search-box { min-height: 46px; width: min(100%, 300px); }
+  .search-box input { font-size: 14px; }
+  .modal { padding: 28px 20px 20px; }
+  .modal-actions .button { min-height: 48px; font-size: 14px; }
+  .login-panel { padding: 30px 25px; }
+  .login-foot { font-size: 11px; }
+}
+
+@media (max-width: 390px) {
+  .nav-link { font-size: 10px; }
+  .page-heading h1 { font-size: 27px; }
+}
