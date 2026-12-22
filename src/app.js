@@ -110,13 +110,13 @@ function renderHome() {
     const orderNumber = order.number || order.id.slice(0, 6)
     return `<article class="command-card">
       <button class="command-card-open" data-action="open-order" data-id="${order.id}" aria-label="Abrir comanda ${escapeHtml(orderNumber)} de ${escapeHtml(clientName)}">
-        <span class="command-card-top"><span class="command-number">Comanda ${escapeHtml(orderNumber)}</span><span class="status-badge pending">Em aberto</span></span>
+        <span class="command-card-top"><span class="command-number">Comanda ${escapeHtml(orderNumber)}</span><span class="status-badge available">Em aberto</span></span>
         <strong class="command-client">${escapeHtml(clientName)}</strong>
         <span class="command-card-details">${quantity} ${quantity === 1 ? 'item' : 'itens'} na comanda</span>
         <span class="command-card-total">${money(orderTotal(order.id))}</span>
         <span class="command-card-hint">Toque para ver a comanda</span>
       </button>
-      <button class="button primary command-add" data-action="add-order-item" data-id="${order.id}"><span class="button-plus">+</span> Adicionar consumo</button>
+      <div class="command-actions"><button class="button primary command-add" data-action="add-order-item" data-id="${order.id}"><span class="button-plus">+</span> Adicionar consumo</button><button class="button secondary command-finish" data-action="review-order" data-id="${order.id}">Finalizar</button></div>
     </article>`
   }).join('')
 
@@ -141,7 +141,7 @@ function renderGames() {
 
 function renderProducts() {
   const rows = state.data.products.filter((product) => !state.search || product.name.toLowerCase().includes(state.search.toLowerCase()))
-  return `${pageHeading('Produtos e bebidas', 'Gerencie o que está disponível no balcão do clube.', actionButton('Novo produto', 'new-product'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} produtos</div>${searchBox('Buscar produto')}</div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>PRODUTO</th><th>CATEGORIA</th><th>PREÇO</th><th>STATUS</th><th></th></tr></thead><tbody>${rows.map((product) => `<tr class="${product.active ? '' : 'inactive-row'}"><td><b>${escapeHtml(product.name)}</b></td><td>${escapeHtml(product.category || 'Outros')}</td><td><b>${money(product.price)}</b></td><td><span class="status-badge ${product.active ? 'available' : 'closed'}">${product.active ? 'Disponível' : 'Desativado'}</span></td><td class="row-actions"><button data-action="edit-product" data-id="${product.id}">Editar</button><button class="${product.active ? 'danger-text' : ''}" data-action="toggle-product" data-id="${product.id}">${product.active ? 'Desativar' : 'Ativar'}</button></td></tr>`).join('')}</tbody></table></div>` : empty('▤', 'Nenhum produto cadastrado', 'Adicione bebidas e produtos para usar nas comandas.', 'new-product', 'Adicionar produto')}</section>`
+  return `${pageHeading('Produtos e bebidas', 'Gerencie o que está disponível no balcão do clube.', actionButton('Novo produto', 'new-product'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} produtos</div>${searchBox('Buscar produto')}</div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>PRODUTO</th><th>CATEGORIA</th><th>PREÇO</th><th>STATUS</th><th></th></tr></thead><tbody>${rows.map((product) => `<tr class="${product.active ? '' : 'inactive-row'}"><td><b>${escapeHtml(product.name)}</b></td><td>${escapeHtml(product.category || 'Outros')}</td><td><b>${money(product.price)}</b></td><td><span class="status-badge ${product.active ? 'available' : 'closed'}">${product.active ? 'Disponível' : 'Desativado'}</span></td><td class="row-actions"><button data-action="edit-product" data-id="${product.id}">Editar</button><button class="${product.active ? 'danger-text' : ''}" data-action="toggle-product" data-id="${product.id}">${product.active ? 'Desativar' : 'Ativar'}</button><button class="danger-text" data-action="delete-product" data-id="${product.id}">Excluir</button></td></tr>`).join('')}</tbody></table></div>` : empty('▤', 'Nenhum produto cadastrado', 'Adicione bebidas e produtos para usar nas comandas.', 'new-product', 'Adicionar produto')}</section>`
 }
 
 function renderOrders() {
@@ -160,7 +160,7 @@ function renderOrderDetail(order) {
   const lines = state.data.items.filter((item) => item.order_id === order.id)
   const total = orderTotal(order.id)
   const paid = state.data.payments.filter((payment) => payment.order_id === order.id).reduce((sum, payment) => sum + Number(payment.amount), 0)
-  return `${pageHeading(`<button class="back-link" data-action="back-orders">←</button> Comanda #${escapeHtml(order.number || order.id.slice(0, 6))}`, escapeHtml(byId(state.data.clients, order.client_id)?.name || 'Cliente'), `<div class="heading-actions"><button class="button secondary" data-action="add-order-item" data-id="${order.id}">+ Produto ou jogo</button><button class="button primary" data-action="pay-order" data-id="${order.id}">Registrar pagamento</button></div>`)}<div class="order-layout"><section class="panel order-lines"><div class="panel-heading"><div><span class="eyebrow">CONSUMO</span><h2>Itens da comanda</h2></div><span class="status-badge ${order.status === 'paid' ? 'available' : 'pending'}">${order.status === 'paid' ? 'Paga' : 'Em aberto'}</span></div>${lines.length ? `<div class="order-item-list">${lines.map((line) => `<div class="order-line"><div><b>${escapeHtml(line.description)}</b><small>${money(line.unit_price)} por unidade</small></div><div class="quantity-control"><button data-action="quantity" data-id="${line.id}" data-delta="-1">&minus;</button><span>${line.quantity}</span><button data-action="quantity" data-id="${line.id}" data-delta="1">+</button></div><b>${money(line.unit_price * line.quantity)}</b><button class="remove-item" data-action="remove-item" data-id="${line.id}" aria-label="Remover">×</button></div>`).join('')}</div>` : `<div class="empty-state compact"><span>▣</span><b>Comanda vazia</b><small>Adicione um produto ou jogo.</small></div>`}<div class="order-total"><span>Total</span><strong>${money(total)}</strong></div><div class="payment-summary"><span>Pago até agora</span><b>${money(paid)}</b><span>Saldo</span><b>${money(Math.max(0, total - paid))}</b></div></section><aside class="panel order-summary"><span class="eyebrow">RESUMO</span><h2>Fechamento</h2><div class="summary-row"><span>Subtotal</span><b>${money(total)}</b></div><div class="summary-row"><span>Pagamentos</span><b>${money(paid)}</b></div><div class="summary-total"><span>Saldo restante</span><strong>${money(Math.max(0, total - paid))}</strong></div><div class="summary-actions"><button class="button primary full" data-action="pay-order" data-id="${order.id}">Registrar pagamento</button><button class="text-button danger-text" data-action="cancel-order" data-id="${order.id}">Cancelar comanda</button></div></aside></div>`
+  return `${pageHeading(`<button class="back-link" data-action="back-orders">←</button> Comanda #${escapeHtml(order.number || order.id.slice(0, 6))}`, escapeHtml(byId(state.data.clients, order.client_id)?.name || 'Cliente'), `<div class="heading-actions"><button class="button secondary" data-action="add-order-item" data-id="${order.id}">+ Produto ou jogo</button><button class="button primary" data-action="pay-order" data-id="${order.id}">Registrar pagamento</button></div>`)}<div class="order-layout"><section class="panel order-lines"><div class="panel-heading"><div><span class="eyebrow">CONSUMO</span><h2>Itens da comanda</h2></div>${statusBadge(order.status)}</div>${lines.length ? `<div class="order-item-list">${lines.map((line) => `<div class="order-line"><div><b>${escapeHtml(line.description)}</b><small>${money(line.unit_price)} por unidade</small></div><div class="quantity-control"><button data-action="quantity" data-id="${line.id}" data-delta="-1">&minus;</button><span>${line.quantity}</span><button data-action="quantity" data-id="${line.id}" data-delta="1">+</button></div><b>${money(line.unit_price * line.quantity)}</b><button class="remove-item" data-action="remove-item" data-id="${line.id}" aria-label="Remover">×</button></div>`).join('')}</div>` : `<div class="empty-state compact"><span>▣</span><b>Comanda vazia</b><small>Adicione um produto ou jogo.</small></div>`}<div class="order-total"><span>Total</span><strong>${money(total)}</strong></div><div class="payment-summary"><span>Pago até agora</span><b>${money(paid)}</b><span>Saldo</span><b>${money(Math.max(0, total - paid))}</b></div></section><aside class="panel order-summary"><span class="eyebrow">RESUMO</span><h2>Fechamento</h2><div class="summary-row"><span>Subtotal</span><b>${money(total)}</b></div><div class="summary-row"><span>Pagamentos</span><b>${money(paid)}</b></div><div class="summary-total"><span>Saldo restante</span><strong>${money(Math.max(0, total - paid))}</strong></div><div class="summary-actions"><button class="button primary full" data-action="pay-order" data-id="${order.id}">Registrar pagamento</button><button class="text-button danger-text" data-action="cancel-order" data-id="${order.id}">Cancelar comanda</button></div></aside></div>`
 }
 
 function renderSchedule() {
@@ -179,7 +179,7 @@ function renderHistory() {
     .filter((item) => (!state.search || (byId(state.data.clients, item.client_id)?.name || '').toLowerCase().includes(state.search.toLowerCase())) && (!state.dateFilter || item.date === state.dateFilter))
   return `${pageHeading('Histórico', 'Consulte reservas, jogos e comandas do clube.') }<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${all.length} registros</div><div class="toolbar-filters">${searchBox('Filtrar por cliente')}${dateFilterBox()}</div></div>${all.length ? `<div class="table-wrap"><table><thead><tr><th>TIPO</th><th>CLIENTE</th><th>DATA</th><th>HORÁRIO</th><th>QUADRA / TOTAL</th><th>STATUS</th></tr></thead><tbody>${all.map((item) => `<tr><td><span class="type-label">${item.kind}</span></td><td>${escapeHtml(byId(state.data.clients, item.client_id)?.name || '—')}</td><td>${dateBR(item.date)}</td><td>${time(item.start_time)}</td><td>${item.kind === 'Comanda' ? money(orderTotal(item.id)) : escapeHtml(byId(state.data.courts, item.court_id)?.name || '—')}</td><td>${item.kind === 'Comanda' ? statusBadge(item.status) : statusBadge(item.status || 'confirmed')}</td></tr>`).join('')}</tbody></table></div>` : empty('◷', 'Nenhum registro no histórico', 'As movimentações aparecerão aqui.')}</section>`
 }
-function statusBadge(status) { const labels = { open: 'Em aberto', partial: 'Parcial', paid: 'Paga', pending: 'Pendente', confirmed: 'Confirmada', cancelled: 'Cancelada' }; return `<span class="status-badge ${status === 'paid' || status === 'confirmed' ? 'available' : status === 'cancelled' ? 'closed' : 'pending'}">${labels[status] || status}</span>` }
+function statusBadge(status) { const labels = { open: 'Em aberto', partial: 'Parcial', paid: 'Paga', pending: 'Pendente', confirmed: 'Confirmada', cancelled: 'Cancelada' }; return `<span class="status-badge ${status === 'paid' || status === 'confirmed' || status === 'open' || status === 'partial' ? 'available' : status === 'cancelled' ? 'closed' : 'pending'}">${labels[status] || status}</span>` }
 function empty(glyph, title, copy, action = '', label = '') { return `<div class="empty-state"><span>${glyph}</span><b>${title}</b><small>${copy}</small>${action ? `<button class="button secondary" data-action="${action}">${label}</button>` : ''}</div>` }
 
 function field(label, name, type = 'text', value = '', options = {}) {
@@ -247,17 +247,33 @@ function openOrderForm() {
 }
 function openOrderItemForm(orderId) {
   const products = state.data.products.filter((product) => product.active !== false)
-  const rows = products.map((product) => `<div class="consumption-row">
-    <div class="consumption-product"><b>${escapeHtml(product.name)}</b><span>${escapeHtml(product.category || 'Produto')} ? ${money(product.price)}</span></div>
-    <div class="consumption-controls"><button type="button" data-action="consumption-quantity" data-product="${product.id}" data-delta="-1" aria-label="Retirar ${escapeHtml(product.name)}">&minus;</button><span data-quantity-for="${product.id}">0</span><button type="button" data-action="consumption-quantity" data-product="${product.id}" data-delta="1" aria-label="Adicionar ${escapeHtml(product.name)}">+</button></div>
-    <input type="hidden" name="quantity_${product.id}" value="0">
-  </div>`).join('')
+  const order = byId(state.data.orders, orderId)
+  const rows = products.map((product) => {
+    const quantity = state.data.items.filter((line) => line.order_id === orderId && line.item_type === 'product' && line.reference_id === product.id).reduce((sum, line) => sum + Number(line.quantity || 0), 0)
+    return `<div class="consumption-row" data-product-name="${escapeHtml(product.name.toLocaleLowerCase())}" data-product-id="${product.id}">
+      <div class="consumption-product"><b>${escapeHtml(product.name)}</b><span>${escapeHtml(product.category || 'Produto')}</span><strong class="consumption-price">${money(product.price)}</strong></div>
+      <div class="consumption-controls"><button type="button" data-action="consumption-quantity" data-order="${orderId}" data-product="${product.id}" data-delta="-1" aria-label="Retirar ${escapeHtml(product.name)}">&minus;</button><span data-quantity-for="${product.id}" aria-live="polite">${quantity}</span><button type="button" data-action="consumption-quantity" data-order="${orderId}" data-product="${product.id}" data-delta="1" aria-label="Adicionar ${escapeHtml(product.name)}">+</button></div>
+    </div>`
+  }).join('')
   const contents = products.length
-    ? `<input type="hidden" name="order_id" value="${orderId}"><div class="consumption-list">${rows}</div><p class="consumption-help">Use + para adicionar e ? para retirar unidades.</p>`
+    ? `<label class="consumption-search"><span>Buscar produto</span><input type="search" data-consumption-search placeholder="Digite o nome do produto" autocomplete="off"></label><input type="hidden" name="order_id" value="${orderId}"><div class="consumption-list">${rows}<p class="consumption-no-results" data-consumption-no-results hidden>Nenhum produto encontrado.</p></div><p class="consumption-help">As quantidades ficam salvas automaticamente.</p>`
     : `<input type="hidden" name="order_id" value="${orderId}"><div class="consumption-empty">Nenhum produto ativo cadastrado. Cadastre produtos antes de adicionar consumo.</div>`
-  showModal('Adicionar consumo', 'Escolha os produtos e ajuste as quantidades.', 'order-consumption', contents, 'Adicionar selecionados')
-  const submit = document.querySelector('#data-form button[type="submit"]')
-  if (submit) submit.disabled = products.length === 0
+  showModal('Adicionar consumo', `Comanda ${escapeHtml(order?.number || orderId.slice(0, 6))} - quantidades salvas automaticamente`, 'order-consumption', contents, 'Fechar')
+}
+function openOrderReview(orderId) {
+  const order = byId(state.data.orders, orderId)
+  if (!order) return
+  const lines = state.data.items.filter((line) => line.order_id === orderId)
+  const paid = state.data.payments.filter((payment) => payment.order_id === orderId).reduce((sum, payment) => sum + Number(payment.amount), 0)
+  const total = orderTotal(orderId)
+  const contents = lines.length
+    ? `<div class="order-review-list">${lines.map((line) => `<div class="order-review-row"><span><b>${escapeHtml(line.description)}</b><small>${line.quantity} x ${money(line.unit_price)}</small></span><strong>${money(line.quantity * line.unit_price)}</strong></div>`).join('')}</div><div class="order-review-total"><span>Total da comanda</span><strong>${money(total)}</strong></div><div class="order-review-total"><span>Saldo a receber</span><strong>${money(Math.max(0, total - paid))}</strong></div>`
+    : `<div class="consumption-empty">Esta comanda ainda nao tem itens. Adicione o consumo antes de finalizar.</div>`
+  showModal('Conferir comanda', 'Confira os itens consumidos antes de registrar o pagamento.', 'order-review', `<input type="hidden" name="order_id" value="${orderId}">${contents}`, 'Confirmar e registrar pagamento')
+  if (!lines.length) {
+    const submit = document.querySelector('#data-form button[type="submit"]')
+    if (submit) submit.disabled = true
+  }
 }
 
 function openPaymentForm(order) {
@@ -307,19 +323,6 @@ async function saveForm(form) {
     if (result?.error) throw result.error
   } else if (type === 'order') {
     await checked(supabase.from('orders').insert({ client_id: data.client_id, status: 'open' }))
-  } else if (type === 'order-consumption') {
-    const order = byId(state.data.orders, data.order_id)
-    if (!order || !['open', 'partial'].includes(order.status)) throw new Error('Esta comanda nao esta aberta para consumo.')
-    const payloads = Object.entries(data)
-      .filter(([name, quantity]) => name.startsWith('quantity_') && Number(quantity) > 0)
-      .map(([name, quantity]) => {
-        const productId = name.slice('quantity_'.length)
-        const product = byId(state.data.products, productId)
-        if (!product || product.active === false) throw new Error('Um produto selecionado nao esta mais disponivel.')
-        return { order_id: order.id, item_type: 'product', reference_id: product.id, description: product.name, unit_price: product.price, quantity: Number(quantity) }
-      })
-    if (!payloads.length) throw new Error('Selecione pelo menos um produto usando o botao +.')
-    await checked(supabase.from('order_items').insert(payloads))
   } else if (type === 'payment') {
     const order = byId(state.data.orders, data.order_id)
     const amount = Number(data.amount)
@@ -373,6 +376,7 @@ async function handleClick(event) {
     else if (action === 'delete-client') await removeRow('clients', id, 'Excluir este cliente? Comandas e jogos associados podem impedir a exclusão.')
     else if (action === 'delete-game') await removeRow('games', id, 'Excluir este jogo?')
     else if (action === 'toggle-product') { const product = byId(state.data.products, id); await checked(supabase.from('products').update({ active: !product.active }).eq('id', id)); await loadData() }
+    else if (action === 'delete-product') await removeRow('products', id, 'Excluir este produto do cadastro? Os itens ja lancados nas comandas serao mantidos.')
     else if (action === 'open-order') { state.page = 'orders'; state.selectedOrder = id; render() }
     else if (action === 'back-orders') { state.selectedOrder = null; render() }
     else if (action === 'add-order-item') {
@@ -381,18 +385,8 @@ async function handleClick(event) {
       openOrderItemForm(id)
     }
     else if (action === 'pay-order') openPaymentForm(byId(state.data.orders, id))
-    else if (action === 'consumption-quantity') {
-      const productId = target.dataset.product
-      const field = document.querySelector(`#data-form [name="quantity_${productId}"]`)
-      const display = document.querySelector(`[data-quantity-for="${productId}"]`)
-      if (field && display) {
-        field.value = String(Math.max(0, Number(field.value) + Number(target.dataset.delta)))
-        display.textContent = field.value
-        const hasSelection = [...document.querySelectorAll('#data-form input[name^="quantity_"]')].some((input) => Number(input.value) > 0)
-        const submit = document.querySelector('#data-form button[type="submit"]')
-        if (submit) submit.disabled = !hasSelection
-      }
-    }
+    else if (action === 'review-order') openOrderReview(id)
+    else if (action === 'consumption-quantity') await changeConsumptionQuantity(target.dataset.order, target.dataset.product, Number(target.dataset.delta), target)
     else if (action === 'quantity') await changeQuantity(id, Number(target.dataset.delta))
     else if (action === 'remove-item') await removeRow('order_items', id, 'Remover este item da comanda?')
     else if (action === 'cancel-order') { if (confirm('Cancelar esta comanda?')) { await checked(supabase.rpc('cancel_order', { p_order_id: id })); await loadData() } }
@@ -422,6 +416,39 @@ async function removeRow(table, id, question) {
   await loadData()
   toast('Registro removido.')
 }
+async function changeConsumptionQuantity(orderId, productId, delta, target) {
+  const order = byId(state.data.orders, orderId)
+  const product = byId(state.data.products, productId)
+  if (!order || !['open', 'partial'].includes(order.status)) throw new Error('Esta comanda ja foi encerrada.')
+  if (!product || product.active === false) throw new Error('Este produto nao esta disponivel.')
+  const matches = state.data.items.filter((line) => line.order_id === orderId && line.item_type === 'product' && line.reference_id === productId)
+  const current = matches.reduce((sum, line) => sum + Number(line.quantity || 0), 0)
+  const next = Math.max(0, current + delta)
+  if (next === current) return
+  const row = target.closest('.consumption-row')
+  row?.classList.add('is-saving')
+  row?.querySelectorAll('button').forEach((button) => { button.disabled = true })
+  try {
+    if (next === 0) {
+      for (const line of matches) await checked(supabase.from('order_items').delete().eq('id', line.id))
+      state.data.items = state.data.items.filter((line) => !matches.some((match) => match.id === line.id))
+    } else if (matches.length) {
+      const [primary, ...duplicates] = matches
+      const updated = await checked(supabase.from('order_items').update({ quantity: next }).eq('id', primary.id).select().single())
+      for (const line of duplicates) await checked(supabase.from('order_items').delete().eq('id', line.id))
+      state.data.items = state.data.items.filter((line) => !duplicates.some((duplicate) => duplicate.id === line.id)).map((line) => line.id === primary.id ? updated : line)
+    } else {
+      const inserted = await checked(supabase.from('order_items').insert({ order_id: orderId, item_type: 'product', reference_id: product.id, description: product.name, unit_price: product.price, quantity: next }).select().single())
+      state.data.items.push(inserted)
+    }
+    const display = document.querySelector(`[data-quantity-for="${productId}"]`)
+    if (display) display.textContent = String(next)
+  } finally {
+    row?.classList.remove('is-saving')
+    row?.querySelectorAll('button').forEach((button) => { button.disabled = false })
+  }
+}
+
 async function changeQuantity(id, delta) {
   const item = byId(state.data.items, id)
   const order = byId(state.data.orders, item?.order_id)
@@ -456,6 +483,13 @@ app.addEventListener('submit', async (event) => {
   if (formId === 'data-form') {
     const form = event.target
     if (form.dataset.form === 'booking-details') { closeModal(); return }
+    if (form.dataset.form === 'order-consumption') { closeModal(); await loadData(); return }
+    if (form.dataset.form === 'order-review') {
+      const order = byId(state.data.orders, form.elements.order_id.value)
+      closeModal()
+      if (order) openPaymentForm(order)
+      return
+    }
     if (form.dataset.saving === 'true') return
     const submitButton = form.querySelector('button[type="submit"]')
     const originalLabel = submitButton?.textContent || 'Salvar'
@@ -477,6 +511,18 @@ app.addEventListener('submit', async (event) => {
 })
 app.addEventListener('input', (event) => {
   if (event.target.matches('#data-form [name="start_time"]')) updateBookingPreview()
+  if (event.target.matches('[data-consumption-search]')) {
+    const query = event.target.value.trim().toLocaleLowerCase()
+    const rows = [...document.querySelectorAll('.consumption-row')]
+    let visible = 0
+    for (const row of rows) {
+      const matches = row.dataset.productName.includes(query)
+      row.hidden = !matches
+      if (matches) visible += 1
+    }
+    const emptyState = document.querySelector('[data-consumption-no-results]')
+    if (emptyState) emptyState.hidden = visible > 0
+  }
   if (event.target.matches('[data-search]')) {
     state.search = event.target.value
     const selection = event.target.selectionStart

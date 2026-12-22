@@ -405,3 +405,37 @@ tbody td { font-size: 16px; }
   .consumption-row { min-height: 48px; padding: 5px 8px; }
   .consumption-controls button { width: 32px; height: 32px; }
 }
+
+/* Consumo, busca e conferencia de pagamento */
+.consumption-search { display: grid; gap: 5px; margin-bottom: 9px; color: #263a2e; font-size: 13px; font-weight: 700; }
+.consumption-search input { min-height: 42px; border: 2px solid #91a999; border-radius: 8px; padding: 0 11px; background: #fff; color: #14251d; font-size: 15px; }
+.consumption-search input::placeholder { color: #52665a; opacity: 1; }
+.consumption-row[hidden] { display: none; }
+.consumption-product b { color: #123f28; font-size: 16px; font-weight: 800; }
+.consumption-product span { color: #40574a; font-size: 12px; }
+.consumption-price { color: #075b35; font-size: 16px; font-weight: 800; }
+.consumption-controls button:disabled { opacity: .55; cursor: wait; }
+.consumption-row.is-saving { background: #eaf4ef; }
+.consumption-no-results { margin: 8px 0; padding: 15px; color: #40574a; font-size: 14px; text-align: center; }
+.order-line>div:first-child b { color: #123f28; font-size: 17px; font-weight: 800; }
+.order-line> b { color: #075b35; font: 800 18px Manrope, sans-serif; }
+.order-line small { color: #40574a; font-size: 13px; }
+.order-total strong { color: #075b35; font-size: 24px; }
+.command-actions { display: flex; gap: 6px; padding: 0 7px 7px; }
+.command-actions .command-add { flex: 1; width: auto; min-width: 0; margin: 0; }
+.command-finish { flex: 0 0 auto; min-height: 34px; padding: 0 9px; border: 1px solid #126b45; border-radius: 7px; color: #075b35; font-size: 12px; }
+.order-review-list { display: grid; gap: 5px; max-height: 46vh; overflow-y: auto; }
+.order-review-row { min-height: 55px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid #c8d8cd; border-radius: 8px; background: #f8fbf8; }
+.order-review-row>span { display: grid; gap: 3px; }
+.order-review-row b { color: #123f28; font-size: 15px; }
+.order-review-row small { color: #40574a; font-size: 12px; }
+.order-review-row>strong { color: #075b35; font-size: 16px; white-space: nowrap; }
+.order-review-total { display: flex; justify-content: space-between; gap: 12px; padding: 12px 2px 0; color: #263a2e; font-size: 15px; }
+.order-review-total strong { color: #075b35; font-size: 18px; }
+@media (max-width: 760px) {
+  .consumption-search input { min-height: 44px; }
+  .consumption-product b, .consumption-price { font-size: 14px; }
+  .order-line>div:first-child b { font-size: 15px; }
+  .order-line> b { font-size: 16px; }
+  .command-finish { padding: 0 7px; font-size: 11px; }
+}
