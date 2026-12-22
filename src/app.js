@@ -135,8 +135,8 @@ function renderClients() {
 }
 
 function renderGames() {
-  const rows = state.data.games.filter((game) => !state.search || `${byId(state.data.clients, game.client_id)?.name || ''} ${(game.players || []).join(' ')}`.toLocaleLowerCase().includes(state.search.toLocaleLowerCase()))
-  return `${pageHeading('Jogos', 'Registre partidas, jogadores e rateio do horário.', actionButton('Registrar jogo', 'new-game'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} jogos registrados</div>${searchBox('Buscar por jogador')}</div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>DATA</th><th>JOGADORES</th><th>QUADRA</th><th>HORÁRIO</th><th>DURAÇÃO</th><th>VALOR</th><th></th></tr></thead><tbody>${rows.map((game) => `<tr><td>${dateBR(game.date)}</td><td>${escapeHtml(game.players?.length ? game.players.join(', ') : byId(state.data.clients, game.client_id)?.name || '—')}</td><td>${escapeHtml(byId(state.data.courts, game.court_id)?.name || '—')}</td><td>${time(game.start_time)}${game.end_time ? ` – ${time(game.end_time)}` : ''}</td><td>${game.hours}h</td><td><b>${money(game.price)}</b></td><td class="row-actions"><button data-action="edit-game" data-id="${game.id}">Editar</button><button class="danger-text" data-action="delete-game" data-id="${game.id}">Excluir</button></td></tr>`).join('')}</tbody></table></div>` : empty('⌁', 'Ainda não há jogos', 'Registre uma partida para manter o histórico do clube.', 'new-game', 'Registrar jogo')}</section>`
+  const rows = state.data.games.filter((game) => !state.search || `${byId(state.data.clients, game.client_id)?.name || ''} ${(game.responsible_client_ids || []).map((id) => byId(state.data.clients, id)?.name || '').join(' ')}`.toLocaleLowerCase().includes(state.search.toLocaleLowerCase()))
+  return `${pageHeading('Jogos', 'Registre partidas e divida o valor do horário entre os responsáveis.', actionButton('Registrar jogo', 'new-game'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} jogos registrados</div>${searchBox('Buscar por responsável')}</div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>DATA</th><th>RESPONSÁVEIS</th><th>QUADRA</th><th>HORÁRIO</th><th>DURAÇÃO</th><th>VALOR</th><th></th></tr></thead><tbody>${rows.map((game) => { const responsibleNames = (game.responsible_client_ids || []).map((id) => byId(state.data.clients, id)?.name).filter(Boolean); return `<tr><td>${dateBR(game.date)}</td><td>${escapeHtml(responsibleNames.length ? responsibleNames.join(', ') : byId(state.data.clients, game.client_id)?.name || '—')}</td><td>${escapeHtml(byId(state.data.courts, game.court_id)?.name || '—')}</td><td>${time(game.start_time)}${game.end_time ? ` – ${time(game.end_time)}` : ''}</td><td>${game.hours}h</td><td><b>${money(game.price)}</b></td><td class="row-actions"><button data-action="edit-game" data-id="${game.id}">Editar</button><button class="danger-text" data-action="delete-game" data-id="${game.id}">Excluir</button></td></tr>` }).join('')}</tbody></table></div>` : empty('⌁', 'Ainda não há jogos', 'Registre uma partida para manter o histórico do clube.', 'new-game', 'Registrar jogo')}</section>`
 }
 
 function renderProducts() {
@@ -209,12 +209,23 @@ function openProductForm(row = null) {
 }
 function openGameForm(row = null) {
   const courtOptions = state.data.courts.map((court) => [court.id, court.name])
-  const clientOptions = [['', 'Sem cliente vinculado'], ...state.data.clients.map((client) => [client.id, client.name])]
-  const players = Array.isArray(row?.players) ? row.players.join(', ') : ''
-  const options = `${field('Data', 'date', 'date', row?.date || state.day, { required: true })}${field('Horário inicial', 'start_time', 'time', row?.start_time || '08:00', { required: true })}${field('Quadra', 'court_id', 'select', row?.court_id || courtOptions[0]?.[0], { required: true, items: courtOptions.length ? courtOptions : [['', 'Cadastre uma quadra']] })}${field('Duração (horas)', 'hours', 'number', row?.hours || 1, { required: true, min: 0.5, step: 0.5 })}${field('Valor total do horário (R$)', 'price', 'number', row?.price || 0, { required: true, min: 0, step: '0.01' })}${field('Jogadores (separe os nomes por vírgula)', 'players', 'textarea', players, { wide: true, placeholder: 'Ex.: Ana, Bruno, Carla' })}${field('Cliente responsável pela comanda', 'client_id', 'select', row?.client_id || '', { items: clientOptions, wide: true })}${field('Pessoas que dividem o valor', 'split_count', 'number', row?.players?.length || 1, { required: true, min: 1, max: 99, step: 1 })}<div class="booking-end-preview wide" data-split-preview></div>${row ? '' : field('Adicionar o rateio à comanda', 'add_to_order', 'checkbox', false, { wide: true })}${field('Observações', 'notes', 'textarea', row?.notes, { wide: true })}<input type="hidden" name="id" value="${row?.id || ''}">`
-  showModal(row ? 'Editar jogo' : 'Registrar jogo', 'Horários que se sobrepõem na mesma quadra serão bloqueados. Informe os jogadores e, se quiser, lance o rateio em uma comanda.', 'game', options)
-  const splitInput = document.querySelector('#data-form[data-form="game"] [name="split_count"]')
-  if (splitInput) splitInput.dataset.autoFromPlayers = 'true'
+  const selectedResponsibleIds = (row?.responsible_client_ids?.length ? row.responsible_client_ids : row?.client_id ? [row.client_id] : []).filter((id) => byId(state.data.clients, id))
+  const responsibleRows = row
+    ? selectedResponsibleIds.map((id, index) => `<div class="game-responsible-existing"><span>Responsável ${index + 1}</span><b>${escapeHtml(byId(state.data.clients, id)?.name || '')}</b></div>`).join('') || '<small>Este jogo não tem responsáveis vinculados.</small>'
+    : (selectedResponsibleIds.length ? selectedResponsibleIds : ['']).map((id, index) => gameResponsibleRow(index, id, index > 0)).join('')
+  const options = `${field('Data', 'date', 'date', row?.date || state.day, { required: true })}${field('Horário inicial', 'start_time', 'time', row?.start_time || '08:00', { required: true })}${field('Quadra', 'court_id', 'select', row?.court_id || courtOptions[0]?.[0], { required: true, items: courtOptions.length ? courtOptions : [['', 'Cadastre uma quadra']] })}${field('Duração (horas)', 'hours', 'number', row?.hours || 1, { required: true, min: 0.5, step: 0.5 })}${field('Valor total do horário (R$)', 'price', 'number', row?.price || 0, { required: true, min: 0, step: '0.01' })}<div class="game-responsibles form-field wide"><span>Clientes responsáveis pela comanda</span><div class="game-responsible-list" ${row ? '' : 'data-responsible-list'}>${responsibleRows}</div>${row ? '' : '<button class="button secondary" type="button" data-action="add-game-responsible">+ Adicionar mais um responsável</button>'}</div><div class="booking-end-preview wide" data-split-preview></div>${row ? '' : field('Dividir o valor e adicionar às comandas individuais', 'add_to_order', 'checkbox', false, { wide: true })}${field('Observações', 'notes', 'textarea', row?.notes, { wide: true })}<input type="hidden" name="id" value="${row?.id || ''}">`
+  showModal(row ? 'Editar jogo' : 'Registrar jogo', 'Horários sobrepostos na mesma quadra serão bloqueados. Adicione os responsáveis e marque a opção para lançar uma parte em cada comanda.', 'game', options)
+  updateGameSplitPreview()
+}
+function gameResponsibleRow(index, selectedId = '', removable = false) {
+  const options = state.data.clients.map((client) => `<option value="${client.id}" ${client.id === selectedId ? 'selected' : ''}>${escapeHtml(client.name)}</option>`).join('')
+  return `<div class="game-responsible-row" data-responsible-row><label class="form-field">Responsável ${index + 1}<select name="responsible_client_ids"><option value="">Selecione o responsável</option>${options}</select></label>${removable ? '<button class="text-button danger-text" type="button" data-action="remove-game-responsible">Remover</button>' : ''}</div>`
+}
+function refreshGameResponsibleRows(selectedIds) {
+  const list = document.querySelector('#data-form[data-form="game"] [data-responsible-list]')
+  if (!list) return
+  const ids = selectedIds.length ? selectedIds : ['']
+  list.innerHTML = ids.map((id, index) => gameResponsibleRow(index, id, index > 0)).join('')
   updateGameSplitPreview()
 }
 function splitPriceCents(price, people) {
@@ -229,13 +240,37 @@ function updateGameSplitPreview() {
   const preview = form?.querySelector('[data-split-preview]')
   if (!form || !preview) return
   const price = Number(form.elements.price.value)
-  const count = Number(form.elements.split_count.value)
-  if (!Number.isFinite(price) || price < 0 || !Number.isInteger(count) || count < 1 || count > 99) {
-    preview.textContent = 'Informe o valor total e de 1 a 99 pessoas para calcular o rateio.'
+  const responsibleSelections = [...form.querySelectorAll('[name="responsible_client_ids"]')].map((select) => select.value)
+  const responsibleIds = responsibleSelections.filter(Boolean)
+  const uniqueIds = [...new Set(responsibleIds)]
+  if (!Number.isFinite(price) || price < 0) {
+    preview.textContent = 'Informe o valor total do horário para calcular o rateio.'
     preview.classList.add('invalid')
     return
   }
-  const shares = splitPriceCents(price, count)
+  if (uniqueIds.length !== responsibleIds.length) {
+    preview.textContent = 'Escolha um responsável diferente em cada linha.'
+    preview.classList.add('invalid')
+    return
+  }
+  if (!form.elements.add_to_order?.checked) {
+    preview.textContent = form.elements.add_to_order
+      ? 'Marque “Dividir o valor e adicionar às comandas individuais” para criar as partes.'
+      : 'Editar o jogo não altera os valores que já estão nas comandas.'
+    preview.classList.remove('invalid')
+    return
+  }
+  if (responsibleIds.length !== responsibleSelections.length) {
+    preview.textContent = 'Selecione um cliente em cada linha de responsável.'
+    preview.classList.add('invalid')
+    return
+  }
+  if (!uniqueIds.length) {
+    preview.textContent = 'Adicione pelo menos um responsável para dividir o valor.'
+    preview.classList.add('invalid')
+    return
+  }
+  const shares = splitPriceCents(price, uniqueIds.length)
   const grouped = [...new Set(shares)]
     .map((cents) => `${money(cents / 100)} para ${shares.filter((share) => share === cents).length} pessoa(s)`)
   preview.textContent = `Rateio: ${grouped.join(' + ')} · Total ${money(price)}`
@@ -341,27 +376,29 @@ async function saveForm(form) {
     const startTime = time(data.start_time)
     const endTime = calculateEndTime(startTime, Math.round(hours * 60))
     const price = Number(String(data.price ?? '').replace(',', '.'))
-    const splitCount = Number(data.split_count)
-    const players = String(data.players || '').split(/[\n,;]/).map((name) => name.trim()).filter(Boolean)
+    const existingGame = data.id ? byId(state.data.games, data.id) : null
+    const rawResponsibleIds = existingGame
+      ? (existingGame.responsible_client_ids?.length ? existingGame.responsible_client_ids : existingGame.client_id ? [existingGame.client_id] : []).filter((id) => byId(state.data.clients, id))
+      : formDataValues(form, 'responsible_client_ids')
+    const responsibleIds = [...new Set(rawResponsibleIds.map((id) => id.trim()).filter(Boolean))]
     if (!data.court_id) throw new Error('Selecione uma quadra para registrar o jogo.')
     if (!Number.isFinite(price) || price < 0) throw new Error('Informe um valor total válido para o horário.')
-    if (!Number.isInteger(splitCount) || splitCount < 1 || splitCount > 99) throw new Error('Escolha de 1 a 99 pessoas para dividir o valor.')
+    const addToOrder = Boolean(form.elements.add_to_order?.checked && !data.id)
+    if (addToOrder && rawResponsibleIds.some((id) => !id.trim())) throw new Error('Selecione um cliente em cada linha de responsável.')
+    if (addToOrder && !responsibleIds.length) throw new Error('Adicione pelo menos um responsável para lançar o rateio.')
+    if (addToOrder && responsibleIds.length !== rawResponsibleIds.length) throw new Error('Cada responsável precisa ser diferente.')
     const candidate = { id: data.id || null, court_id: data.court_id, date: data.date, start_time: startTime, end_time: endTime }
     if (hasBookingConflict([...state.data.bookings, ...state.data.games], candidate)) throw new Error('Conflito: este horário já está ocupado nesta quadra por uma reserva ou jogo.')
-    const addToOrder = Boolean(form.elements.add_to_order?.checked && !data.id)
-    if (addToOrder && !data.client_id) throw new Error('Selecione o cliente responsável para adicionar o rateio à comanda.')
-    await checked(supabase.rpc('save_game', {
+    await checked(supabase.rpc('save_game_with_responsibles', {
       p_game_id: data.id || null,
       p_court_id: data.court_id,
-      p_client_id: data.client_id || null,
       p_date: data.date,
       p_start_time: `${startTime}:00`,
       p_end_time: `${endTime}:00`,
       p_hours: hours,
       p_price: price,
-      p_players: players,
+      p_responsible_client_ids: responsibleIds,
       p_notes: String(data.notes || '').trim() || null,
-      p_split_count: splitCount,
       p_add_to_order: addToOrder,
     }))
   } else if (type === 'booking') {
@@ -402,6 +439,7 @@ async function saveForm(form) {
   }
 }
 async function checked(query) { const result = await query; if (result?.error) throw result.error; return result?.data }
+function formDataValues(form, name) { return new FormData(form).getAll(name).map((value) => String(value || '')) }
 
 async function handleClick(event) {
   const target = event.target.closest('[data-page], [data-action]')
@@ -421,6 +459,22 @@ async function handleClick(event) {
     else if (action === 'new-client') openClientForm()
     else if (action === 'new-product') openProductForm()
     else if (action === 'new-game') openGameForm()
+    else if (action === 'add-game-responsible') {
+      const list = document.querySelector('#data-form[data-form="game"] [data-responsible-list]')
+      const index = list?.querySelectorAll('[data-responsible-row]').length || 0
+      list?.insertAdjacentHTML('beforeend', gameResponsibleRow(index, '', true))
+      updateGameSplitPreview()
+    }
+    else if (action === 'remove-game-responsible') {
+      const list = document.querySelector('#data-form[data-form="game"] [data-responsible-list]')
+      const row = target.closest('[data-responsible-row]')
+      const rows = [...(list?.querySelectorAll('[data-responsible-row]') || [])]
+      const index = rows.indexOf(row)
+      if (index > 0) {
+        const selected = rows.filter((_, rowIndex) => rowIndex !== index).map((item) => item.querySelector('select')?.value || '')
+        refreshGameResponsibleRows(selected)
+      }
+    }
     else if (action === 'new-booking') openBookingForm()
     else if (action === 'new-order') openOrderForm()
     else if (action === 'select-order-client') {
@@ -587,19 +641,6 @@ app.addEventListener('submit', async (event) => {
 })
 app.addEventListener('input', (event) => {
   if (event.target.matches('#data-form [name="start_time"]')) updateBookingPreview()
-  if (event.target.matches('#data-form[data-form="game"] [name="players"]')) {
-    const form = event.target.form
-    const splitInput = form?.elements.split_count
-    if (splitInput?.dataset.autoFromPlayers === 'true') {
-      const count = String(event.target.value).split(/[\n,;]/).map((name) => name.trim()).filter(Boolean).length
-      splitInput.value = String(Math.max(1, count))
-    }
-    updateGameSplitPreview()
-  }
-  if (event.target.matches('#data-form[data-form="game"] [name="split_count"]')) {
-    event.target.dataset.autoFromPlayers = 'false'
-    updateGameSplitPreview()
-  }
   if (event.target.matches('#data-form[data-form="game"] [name="price"]')) updateGameSplitPreview()
   if (event.target.matches('#data-form [name="client_id"]')) {
     const isNew = event.target.value === '__new__'
@@ -654,7 +695,7 @@ app.addEventListener('change', (event) => {
     if (input) { input.disabled = !isNew; input.required = isNew; if (isNew) input.focus() }
   }
   if (event.target.matches('#data-form [name="duration_minutes"], #data-form [name="start_time"]')) updateBookingPreview()
-  if (event.target.matches('#data-form[data-form="game"] [name="price"], #data-form[data-form="game"] [name="split_count"]')) updateGameSplitPreview()
+  if (event.target.matches('#data-form[data-form="game"] [name="price"], #data-form[data-form="game"] [name="responsible_client_ids"], #data-form[data-form="game"] [name="add_to_order"]')) updateGameSplitPreview()
   if (event.target.matches('[data-day]')) { state.day = event.target.value || today(); render() }
   if (event.target.matches('[data-date-filter]')) { state.dateFilter = event.target.value; render() }
 })

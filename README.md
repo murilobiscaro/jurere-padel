@@ -42,7 +42,7 @@ O workflow roda os testes, gera o site e publica o diretório `dist`. Para repos
 
 - Início com visão rápida de reservas do dia, clientes, comandas abertas e quadras.
 - Clientes: cadastrar, editar, excluir e pesquisar por nome/telefone.
-- Jogos: registrar vários jogadores, editar e excluir partidas; dividir o valor do horário por pessoa e lançar as partes em uma comanda.
+- Jogos: registrar, editar e excluir partidas; adicionar vários clientes responsáveis e dividir o valor do horário, lançando uma parte em cada comanda individual.
 - Produtos e bebidas: cadastrar, editar, atualizar preços, pesquisar e ativar/desativar.
 - Comandas: criar por cliente, adicionar produtos/jogos, ajustar quantidades, calcular total, registrar pagamentos parciais ou totais, cancelar e filtrar por cliente/data.
 - Agenda: grade de 30 minutos, reservas das 00:00 às 23:59 (mesmo dia, de 30 minutos até 24 horas), prévia do horário final durante a seleção, seleção de quadra e bloqueio transacional de sobreposição entre reservas e jogos na mesma quadra. Cancelar uma reserva libera o horário.
