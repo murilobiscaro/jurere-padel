@@ -355,3 +355,53 @@ tbody td { font-size: 16px; }
   .consumption-controls { gap: 7px; }
   .consumption-controls button { width: 42px; height: 42px; }
 }
+
+/* Comandas em visao compacta */
+.command-home-heading { min-height: 54px; align-items: center; gap: 14px; margin-bottom: 12px; }
+.command-home-heading>.button { min-width: 150px; min-height: 42px; padding: 0 14px; font-size: 15px; }
+.command-home-heading .eyebrow { display: none; }
+.command-home-title { display: flex; align-items: center; gap: 9px; }
+.command-home-heading h1 { margin: 0; font-size: 27px; line-height: 1.1; }
+.command-home-heading p { display: none; }
+.command-count { min-width: 31px; height: 31px; padding: 0 7px; border-radius: 9px; font-size: 16px; }
+.command-home-label { color: #334b3b; font-size: 14px; font-weight: 700; }
+.command-home-summary { display: none; }
+.command-board { grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 10px; }
+.command-card { min-height: 148px; border-width: 1px; border-top-width: 4px; border-radius: 11px; box-shadow: 0 4px 12px rgba(18, 45, 29, .08); }
+.command-card-open { gap: 5px; padding: 9px 11px; }
+.command-card-top { gap: 5px; }
+.command-number { font-size: 12px; }
+.command-card-top .status-badge { padding: 3px 7px; font-size: 10px; }
+.command-client { font-size: 17px; line-height: 1.15; }
+.command-card-details { font-size: 12px; }
+.command-card-total { font-size: 21px; line-height: 1.05; }
+.command-card-hint { font-size: 11px; }
+.command-add { width: calc(100% - 16px); min-height: 34px; margin: 0 8px 8px; padding: 0 8px; gap: 5px; border-radius: 7px; font-size: 12px; }
+.command-add .button-plus { font-size: 15px; }
+.consumption-list { gap: 5px; max-height: min(58vh, 440px); }
+.consumption-row { min-height: 52px; gap: 8px; padding: 6px 9px; border-radius: 8px; }
+.consumption-product { gap: 1px; }
+.consumption-product b { font-size: 14px; line-height: 1.2; }
+.consumption-product span { font-size: 12px; }
+.consumption-controls { gap: 6px; }
+.consumption-controls button { width: 34px; height: 34px; border-radius: 8px; font-size: 22px; }
+.consumption-controls span { min-width: 20px; font-size: 15px; }
+.consumption-help { margin-top: 7px; font-size: 12px; }
+
+@media (max-width: 760px) {
+  .command-home-heading { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 10px; }
+  .command-home-heading>div { min-width: 0; }
+  .command-home-title { gap: 6px; }
+  .command-home-heading h1 { font-size: clamp(19px, 5.7vw, 25px); white-space: nowrap; }
+  .command-home-label { display: none; }
+  .command-home-heading>.button { flex: 0 0 auto; width: auto; min-width: 0; min-height: 40px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+  .command-home-heading>.button .button-plus { font-size: 15px; }
+  .command-board { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .command-card { min-height: 140px; }
+  .command-card-open { gap: 4px; padding: 8px 11px; }
+  .command-client { font-size: 16px; }
+  .command-card-total { font-size: 20px; }
+  .command-add { min-height: 32px; margin-bottom: 7px; }
+  .consumption-row { min-height: 48px; padding: 5px 8px; }
+  .consumption-controls button { width: 32px; height: 32px; }
+}
