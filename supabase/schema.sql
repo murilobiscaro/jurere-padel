@@ -180,6 +180,19 @@ begin
 end;
 $$;
 
+create or replace function public.delete_order(p_order_id uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp
+as $$
+begin
+  if auth.uid() is null then raise exception 'Authentication required.'; end if;
+  if not exists (select 1 from public.orders where id = p_order_id) then
+    raise exception 'Order not found.';
+  end if;
+  delete from public.payments where order_id = p_order_id;
+  delete from public.orders where id = p_order_id;
+end;
+$$;
+
 -- RLS: o clube compartilha os dados somente entre usuários autenticados criados pela equipe.
 do $$ declare t text; begin
   foreach t in array array['clients','courts','products','games','orders','order_items','payments','bookings'] loop
@@ -225,5 +238,6 @@ grant execute on function public.save_booking(uuid, uuid, uuid, date, time, inte
 grant execute on function public.cancel_booking(uuid) to authenticated;
 grant execute on function public.register_payment(uuid, numeric, text) to authenticated;
 grant execute on function public.cancel_order(uuid) to authenticated;
+grant execute on function public.delete_order(uuid) to authenticated;
 
 insert into public.courts(name) values ('Quadra 1'), ('Quadra 2'), ('Quadra 3'), ('Quadra 4') on conflict (name) do nothing;

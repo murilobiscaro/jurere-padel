@@ -151,7 +151,7 @@ function renderOrders() {
     .filter((item) => item.status !== 'cancelled')
     .filter((item) => !state.search || (byId(state.data.clients, item.client_id)?.name || '').toLowerCase().includes(state.search.toLowerCase()))
     .filter((item) => !state.dateFilter || item.created_at?.slice(0, 10) === state.dateFilter)
-  return `${pageHeading('Comandas', 'Consumo e jogos do cliente, sem complicação.', actionButton('Nova comanda', 'new-order'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} comandas</div><div class="toolbar-filters">${searchBox('Filtrar por cliente')}${dateFilterBox()}</div></div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>COMANDA</th><th>CLIENTE</th><th>ABERTA EM</th><th>ITENS</th><th>TOTAL</th><th>STATUS</th><th></th></tr></thead><tbody>${rows.map((item) => { const items = state.data.items.filter((line) => line.order_id === item.id); return `<tr><td><span class="order-number">#${escapeHtml(item.number || item.id.slice(0, 6))}</span></td><td><b>${escapeHtml(byId(state.data.clients, item.client_id)?.name || 'Cliente removido')}</b></td><td>${dateBR(item.created_at?.slice(0, 10))}</td><td>${items.reduce((sum, line) => sum + line.quantity, 0)} itens</td><td><b>${money(orderTotal(item.id))}</b></td><td>${statusBadge(item.status)}</td><td class="row-actions"><button data-action="open-order" data-id="${item.id}">Abrir</button></td></tr>` }).join('')}</tbody></table></div>` : empty('▣', 'Nenhuma comanda encontrada', 'Ajuste os filtros ou crie uma nova comanda.', 'new-order', 'Abrir comanda')}</section>`
+  return `${pageHeading('Comandas', 'Consumo e jogos do cliente, sem complicação.', actionButton('Nova comanda', 'new-order'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} comandas</div><div class="toolbar-filters">${searchBox('Filtrar por cliente')}${dateFilterBox()}</div></div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>COMANDA</th><th>CLIENTE</th><th>ABERTA EM</th><th>ITENS</th><th>TOTAL</th><th>STATUS</th><th></th></tr></thead><tbody>${rows.map((item) => { const items = state.data.items.filter((line) => line.order_id === item.id); return `<tr><td><span class="order-number">#${escapeHtml(item.number || item.id.slice(0, 6))}</span></td><td><b>${escapeHtml(byId(state.data.clients, item.client_id)?.name || 'Cliente removido')}</b></td><td>${dateBR(item.created_at?.slice(0, 10))}</td><td>${items.reduce((sum, line) => sum + line.quantity, 0)} itens</td><td><b>${money(orderTotal(item.id))}</b></td><td>${statusBadge(item.status)}</td><td class="row-actions"><button data-action="open-order" data-id="${item.id}">Abrir</button><button class="danger-text" data-action="delete-order" data-id="${item.id}">Excluir</button></td></tr>` }).join('')}</tbody></table></div>` : empty('▣', 'Nenhuma comanda encontrada', 'Ajuste os filtros ou crie uma nova comanda.', 'new-order', 'Abrir comanda')}</section>`
 }
 
 function orderTotal(orderId) { return state.data.items.filter((item) => item.order_id === orderId).reduce((sum, item) => sum + Number(item.unit_price) * Number(item.quantity), 0) }
@@ -242,8 +242,9 @@ function updateBookingPreview() {
   }
 }
 function openOrderForm() {
-  const clients = state.data.clients.map((client) => [client.id, client.name])
-  showModal('Abrir comanda', 'Escolha o cliente para iniciar o consumo.', 'order', `${field('Cliente', 'client_id', 'select', '', { required: true, wide: true, items: clients })}`)
+  const suggestions = state.data.clients.map((client) => `<option value="${escapeHtml(client.name)}"></option>`).join('')
+  const contents = `<label class="form-field wide">Nome do cliente<input name="client_name" type="text" list="order-client-options" autocomplete="off" placeholder="Digite ou escolha um cliente" required><datalist id="order-client-options">${suggestions}</datalist><small>Se o nome ainda nao estiver cadastrado, o cadastro sera criado aqui.</small></label>`
+  showModal('Abrir comanda', 'Digite o nome de quem esta consumindo.', 'order', contents, 'Abrir comanda')
 }
 function openOrderItemForm(orderId) {
   const products = state.data.products.filter((product) => product.active !== false)
@@ -322,7 +323,12 @@ async function saveForm(form) {
     state.day = data.date
     if (result?.error) throw result.error
   } else if (type === 'order') {
-    await checked(supabase.from('orders').insert({ client_id: data.client_id, status: 'open' }))
+    const clientName = String(data.client_name || '').trim()
+    if (!clientName) throw new Error('Digite o nome do cliente para abrir a comanda.')
+    const normalized = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase()
+    let client = state.data.clients.find((item) => normalized(item.name) === normalized(clientName))
+    if (!client) client = await checked(supabase.from('clients').insert({ name: clientName }).select('id, name').single())
+    await checked(supabase.from('orders').insert({ client_id: client.id, status: 'open' }))
   } else if (type === 'payment') {
     const order = byId(state.data.orders, data.order_id)
     const amount = Number(data.amount)
@@ -378,6 +384,7 @@ async function handleClick(event) {
     else if (action === 'toggle-product') { const product = byId(state.data.products, id); await checked(supabase.from('products').update({ active: !product.active }).eq('id', id)); await loadData() }
     else if (action === 'delete-product') await removeRow('products', id, 'Excluir este produto do cadastro? Os itens ja lancados nas comandas serao mantidos.')
     else if (action === 'open-order') { state.page = 'orders'; state.selectedOrder = id; render() }
+    else if (action === 'delete-order') await deleteOrder(id)
     else if (action === 'back-orders') { state.selectedOrder = null; render() }
     else if (action === 'add-order-item') {
       const order = byId(state.data.orders, id)
@@ -404,6 +411,17 @@ function openBookingDetails(booking) {
   const form = document.querySelector('#data-form'); form?.querySelector('.modal-actions')?.insertAdjacentHTML('afterbegin', `<button type="button" class="button secondary" data-action="edit-booking" data-id="${booking.id}">Editar</button><button type="button" class="button danger" data-action="cancel-booking" data-id="${booking.id}">Cancelar e liberar</button>`)
   form?.querySelector('button[type="submit"]')?.setAttribute('data-action', 'close-modal')
 }
+async function deleteOrder(id) {
+  const order = byId(state.data.orders, id)
+  const clientName = byId(state.data.clients, order?.client_id)?.name || 'este cliente'
+  const total = orderTotal(id)
+  if (!confirm(`Excluir a comanda de ${clientName} (${money(total)})? O registro e os pagamentos serao removidos permanentemente.`)) return
+  await checked(supabase.rpc('delete_order', { p_order_id: id }))
+  if (state.selectedOrder === id) state.selectedOrder = null
+  await loadData()
+  toast('Comanda excluida.')
+}
+
 async function removeRow(table, id, question) {
   if (table === 'order_items') {
     const item = byId(state.data.items, id)
