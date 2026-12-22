@@ -110,7 +110,7 @@ function renderHome() {
     const orderNumber = order.number || order.id.slice(0, 6)
     return `<article class="command-card" data-order-id="${order.id}">
       <button class="command-card-open" data-action="open-order" data-id="${order.id}" aria-label="Abrir comanda ${escapeHtml(orderNumber)} de ${escapeHtml(clientName)}">
-        <span class="command-card-top"><span class="command-number">Comanda ${escapeHtml(orderNumber)}</span><span class="status-badge available">Em aberto</span></span>
+        <span class="command-card-top"><span class="command-number">Abertura: ${dateBR(order.created_at?.slice(0, 10))}</span><span class="status-badge available">Em aberto</span></span>
         <strong class="command-client">${escapeHtml(clientName)}</strong>
         <span class="command-card-details" data-command-items>${quantity} ${quantity === 1 ? 'item' : 'itens'} na comanda</span>
         <span class="command-card-total" data-command-total>${money(orderTotal(order.id))}</span>
