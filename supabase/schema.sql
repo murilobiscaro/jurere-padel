@@ -57,7 +57,7 @@ create table if not exists public.games (
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
   number text not null unique default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6)),
-  client_id uuid references public.clients(id) on delete set null,
+  client_id uuid not null references public.clients(id) on delete restrict,
   status text not null default 'open' check (status in ('open', 'partial', 'paid', 'cancelled')),
   created_at timestamptz not null default now()
 );
@@ -180,30 +180,7 @@ begin
 end;
 $$;
 
-create or replace function public.delete_order(p_order_id uuid) returns void
-language plpgsql security definer set search_path = public, pg_temp
-as $$
-begin
-  if auth.uid() is null then raise exception 'Authentication required.'; end if;
-  if not exists (select 1 from public.orders where id = p_order_id) then
-    raise exception 'Order not found.';
-  end if;
-  delete from public.payments where order_id = p_order_id;
-  delete from public.orders where id = p_order_id;
-end;
-$$;
 
-create or replace function public.delete_client(p_client_id uuid) returns void
-language plpgsql security definer set search_path = public, pg_temp
-as $$
-begin
-  if auth.uid() is null then raise exception 'Authentication required.'; end if;
-  if not exists (select 1 from public.clients where id = p_client_id) then
-    raise exception 'Client not found.';
-  end if;
-  delete from public.clients where id = p_client_id;
-end;
-$$;
 
 -- RLS: o clube compartilha os dados somente entre usuários autenticados criados pela equipe.
 do $$ declare t text; begin
@@ -250,7 +227,5 @@ grant execute on function public.save_booking(uuid, uuid, uuid, date, time, inte
 grant execute on function public.cancel_booking(uuid) to authenticated;
 grant execute on function public.register_payment(uuid, numeric, text) to authenticated;
 grant execute on function public.cancel_order(uuid) to authenticated;
-grant execute on function public.delete_order(uuid) to authenticated;
-grant execute on function public.delete_client(uuid) to authenticated;
 
 insert into public.courts(name) values ('Quadra 1'), ('Quadra 2'), ('Quadra 3'), ('Quadra 4') on conflict (name) do nothing;
