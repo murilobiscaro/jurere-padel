@@ -108,12 +108,12 @@ function renderHome() {
     const lines = state.data.items.filter((line) => line.order_id === order.id)
     const quantity = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0)
     const orderNumber = order.number || order.id.slice(0, 6)
-    return `<article class="command-card">
+    return `<article class="command-card" data-order-id="${order.id}">
       <button class="command-card-open" data-action="open-order" data-id="${order.id}" aria-label="Abrir comanda ${escapeHtml(orderNumber)} de ${escapeHtml(clientName)}">
         <span class="command-card-top"><span class="command-number">Comanda ${escapeHtml(orderNumber)}</span><span class="status-badge available">Em aberto</span></span>
         <strong class="command-client">${escapeHtml(clientName)}</strong>
-        <span class="command-card-details">${quantity} ${quantity === 1 ? 'item' : 'itens'} na comanda</span>
-        <span class="command-card-total">${money(orderTotal(order.id))}</span>
+        <span class="command-card-details" data-command-items>${quantity} ${quantity === 1 ? 'item' : 'itens'} na comanda</span>
+        <span class="command-card-total" data-command-total>${money(orderTotal(order.id))}</span>
         <span class="command-card-hint">Toque para ver a comanda</span>
       </button>
       <div class="command-actions"><button class="button primary command-add" data-action="add-order-item" data-id="${order.id}"><span class="button-plus">+</span> Adicionar consumo</button><button class="button secondary command-finish" data-action="review-order" data-id="${order.id}">Finalizar</button></div>
@@ -482,6 +482,14 @@ async function changeConsumptionQuantity(orderId, productId, delta, target) {
     }
     const display = document.querySelector(`[data-quantity-for="${productId}"]`)
     if (display) display.textContent = String(next)
+    const card = document.querySelector(`.command-card[data-order-id="${orderId}"]`)
+    if (card) {
+      const itemCount = state.data.items.filter((line) => line.order_id === orderId).reduce((sum, line) => sum + Number(line.quantity || 0), 0)
+      const itemsLabel = card.querySelector('[data-command-items]')
+      const totalLabel = card.querySelector('[data-command-total]')
+      if (itemsLabel) itemsLabel.textContent = `${itemCount} ${itemCount === 1 ? 'item' : 'itens'} na comanda`
+      if (totalLabel) totalLabel.textContent = money(orderTotal(orderId))
+    }
   } finally {
     row?.classList.remove('is-saving')
     row?.querySelectorAll('button').forEach((button) => { button.disabled = false })
