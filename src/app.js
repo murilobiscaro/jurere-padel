@@ -99,11 +99,35 @@ function renderPage() {
 }
 
 function renderHome() {
-  const d = state.data
-  const todayBookings = d.bookings.filter((item) => item.date === today() && item.status !== 'cancelled')
-  const openOrders = d.orders.filter((item) => item.status !== 'paid' && item.status !== 'cancelled')
-  const recent = [...d.bookings.filter((item) => item.status !== 'cancelled').map((item) => ({ ...item, kind: 'Reserva', date: item.date })), ...d.games.map((item) => ({ ...item, kind: 'Jogo', date: item.date }))].sort((a, b) => `${b.date}${b.start_time || ''}`.localeCompare(`${a.date}${a.start_time || ''}`)).slice(0, 5)
-  return `${pageHeading('Bom dia, equipe <span class="wave">✳</span>', 'Tudo pronto para mais um dia de partidas?', actionButton('Nova reserva', 'new-booking'))}<div class="stat-grid"><article class="stat-card"><span class="stat-icon mint">▦</span><div><span>Reservas hoje</span><strong>${todayBookings.length.toString().padStart(2, '0')}</strong><small>na agenda das quadras</small></div></article><article class="stat-card"><span class="stat-icon lavender">♙</span><div><span>Clientes cadastrados</span><strong>${d.clients.length.toString().padStart(2, '0')}</strong><small>na base do clube</small></div></article><article class="stat-card"><span class="stat-icon peach">▣</span><div><span>Comandas em aberto</span><strong>${openOrders.length.toString().padStart(2, '0')}</strong><small>aguardando fechamento</small></div></article><article class="stat-card"><span class="stat-icon sky">⌁</span><div><span>Quadras</span><strong>${d.courts.length.toString().padStart(2, '0')}</strong><small>cadastradas no clube</small></div></article></div><div class="home-grid"><section class="panel agenda-panel"><div class="panel-heading"><div><span class="eyebrow">ACOMPANHAMENTO</span><h2>Agenda de hoje</h2></div><button class="link-button" data-page="schedule">Ver agenda <span>→</span></button></div>${todayBookings.length ? `<div class="mini-list">${todayBookings.sort((a, b) => a.start_time.localeCompare(b.start_time)).slice(0, 5).map((booking) => `<div class="mini-row"><span class="mini-time">${time(booking.start_time)}</span><span class="court-pill">${escapeHtml(byId(d.courts, booking.court_id)?.name || 'Quadra')}</span><span class="mini-name">${escapeHtml(byId(d.clients, booking.client_id)?.name || booking.customer_name || 'Reserva')}</span><span class="mini-duration">${escapeHtml(booking.end_time?.slice(0, 5) || '')}</span></div>`).join('')}</div>` : `<div class="empty-state compact"><span>⌁</span><b>Nenhuma reserva para hoje</b><small>Os horários livres estão esperando por você.</small></div>`}</section><section class="panel quick-panel"><div class="panel-heading"><div><span class="eyebrow">ATALHOS</span><h2>Acesso rápido</h2></div></div><div class="quick-actions"><button data-action="new-client"><span class="quick-icon mint">♙</span><span><b>Novo cliente</b><small>Adicionar à base</small></span><i>→</i></button><button data-action="new-booking"><span class="quick-icon peach">▦</span><span><b>Nova reserva</b><small>Escolher horário</small></span><i>→</i></button><button data-action="new-order"><span class="quick-icon lavender">▣</span><span><b>Abrir comanda</b><small>Registrar consumo</small></span><i>→</i></button></div></section></div><section class="panel recent-panel"><div class="panel-heading"><div><span class="eyebrow">MOVIMENTAÇÕES</span><h2>Atividade recente</h2></div><button class="link-button" data-page="history">Ver histórico <span>→</span></button></div>${recent.length ? `<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Cliente</th><th>Data</th><th>Horário</th><th>Quadra</th></tr></thead><tbody>${recent.map((item) => `<tr><td><span class="type-label">${item.kind}</span></td><td>${escapeHtml(byId(d.clients, item.client_id)?.name || item.customer_name || '—')}</td><td>${dateBR(item.date)}</td><td>${time(item.start_time)}</td><td>${escapeHtml(byId(d.courts, item.court_id)?.name || '—')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty-state compact"><span>◷</span><b>Sem atividade por enquanto</b><small>Reservas e jogos aparecerão aqui.</small></div>`}</section>`
+  const activeOrders = state.data.orders
+    .filter((order) => !['paid', 'cancelled'].includes(order.status))
+    .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
+
+  const cards = activeOrders.map((order) => {
+    const clientName = byId(state.data.clients, order.client_id)?.name || 'Cliente sem cadastro'
+    const lines = state.data.items.filter((line) => line.order_id === order.id)
+    const quantity = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0)
+    const orderNumber = order.number || order.id.slice(0, 6)
+    return `<article class="command-card">
+      <button class="command-card-open" data-action="open-order" data-id="${order.id}" aria-label="Abrir comanda ${escapeHtml(orderNumber)} de ${escapeHtml(clientName)}">
+        <span class="command-card-top"><span class="command-number">Comanda ${escapeHtml(orderNumber)}</span><span class="status-badge pending">Em aberto</span></span>
+        <strong class="command-client">${escapeHtml(clientName)}</strong>
+        <span class="command-card-details">${quantity} ${quantity === 1 ? 'item' : 'itens'} na comanda</span>
+        <span class="command-card-total">${money(orderTotal(order.id))}</span>
+        <span class="command-card-hint">Toque para ver a comanda</span>
+      </button>
+      <button class="button primary command-add" data-action="add-order-item" data-id="${order.id}"><span class="button-plus">+</span> Adicionar consumo</button>
+    </article>`
+  }).join('')
+
+  return `<div class="command-home">
+    <header class="command-home-heading">
+      <div><span class="eyebrow">ATENDIMENTO</span><h1>Comandas abertas</h1><p>Abra uma comanda para adicionar produtos e acompanhar o consumo.</p></div>
+      <button class="button primary" data-action="new-order"><span class="button-plus">+</span> Abrir comanda</button>
+    </header>
+    <div class="command-home-summary"><span class="command-count">${activeOrders.length}</span><span>${activeOrders.length === 1 ? 'comanda em atendimento' : 'comandas em atendimento'}</span></div>
+    ${activeOrders.length ? `<section class="command-board" aria-label="Comandas em atendimento">${cards}</section>` : `<section class="command-empty"><span class="command-empty-icon">+</span><h2>Nenhuma comanda aberta</h2><p>Quando abrir uma comanda, ela aparecera aqui para facilitar o atendimento.</p><button class="button primary" data-action="new-order"><span class="button-plus">+</span> Abrir primeira comanda</button></section>`}
+  </div>`
 }
 
 function renderClients() {
@@ -341,7 +365,7 @@ async function handleClick(event) {
     else if (action === 'delete-client') await removeRow('clients', id, 'Excluir este cliente? Comandas e jogos associados podem impedir a exclusão.')
     else if (action === 'delete-game') await removeRow('games', id, 'Excluir este jogo?')
     else if (action === 'toggle-product') { const product = byId(state.data.products, id); await checked(supabase.from('products').update({ active: !product.active }).eq('id', id)); await loadData() }
-    else if (action === 'open-order') { state.selectedOrder = id; render() }
+    else if (action === 'open-order') { state.page = 'orders'; state.selectedOrder = id; render() }
     else if (action === 'back-orders') { state.selectedOrder = null; render() }
     else if (action === 'add-order-item') {
       const order = byId(state.data.orders, id)
