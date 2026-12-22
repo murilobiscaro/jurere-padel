@@ -35,6 +35,7 @@ function toast(message, error = false) {
 }
 function friendlyError(error, fallback = 'Não foi possível concluir a ação.') {
   const message = String(error?.message || '').toLowerCase()
+  if ((message.includes('schema cache') || message.includes('could not find the function')) && (message.includes('delete_order') || message.includes('delete_client'))) return 'A funcao de exclusao ainda nao existe no Supabase. Execute a migracao 20261222_fix_client_and_order_deletion.sql no SQL Editor.'
   if (message.includes('rate limit') || message.includes('too many emails')) {
     return 'O envio de e-mails atingiu o limite temporário. Aguarde antes de tentar de novo e evite clicar repetidamente. Você também pode usar o convite de acesso que já recebeu.'
   }
@@ -242,12 +243,13 @@ function updateBookingPreview() {
   }
 }
 function openOrderForm() {
-  const options = state.data.clients
+  const clients = state.data.clients
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-    .map((client) => `<option value="${client.id}">${escapeHtml(client.name)}</option>`).join('')
-  const contents = `<label class="form-field wide">Cliente<select name="client_id" required><option value="">Escolha um cliente cadastrado</option>${options}<option value="__new__">Cadastrar novo cliente</option></select></label><label class="form-field wide new-order-client-field" data-new-order-client hidden>Nome do novo cliente<input name="client_name" type="text" autocomplete="name" placeholder="Digite o nome completo" disabled></label>`
-  showModal('Abrir comanda', 'Selecione um cliente cadastrado ou escolha cadastrar um novo.', 'order', contents, 'Abrir comanda')
+  const options = clients.map((client) => `<button type="button" class="client-picker-option" data-action="select-order-client" data-id="${client.id}" data-client-name="${escapeHtml(client.name.toLocaleLowerCase())}"><strong>${escapeHtml(client.name)}</strong>${client.phone ? `<span>${escapeHtml(client.phone)}</span>` : ''}</button>`).join('')
+  const contents = `<label class="form-field wide client-picker-field">Buscar cliente<input name="client_name" type="search" data-order-client-search autocomplete="off" placeholder="Digite o nome ou escolha na lista" autofocus required><input type="hidden" name="client_id"><small data-client-picker-hint>Escolha um cliente cadastrado ou digite um nome novo.</small><div class="client-picker-list" role="listbox">${options || '<p class="client-picker-empty">Nenhum cliente cadastrado. Digite o nome para criar um novo.</p>'}<p class="client-picker-empty" data-client-picker-empty hidden>Nenhum cliente encontrado. O cadastro sera criado ao abrir a comanda.</p></div></label>`
+  showModal('Abrir comanda', 'Busque um cliente ou digite um nome novo.', 'order', contents, 'Abrir comanda')
+  document.querySelector('[data-order-client-search]')?.focus()
 }
 
 function openOrderItemForm(orderId) {
@@ -327,20 +329,13 @@ async function saveForm(form) {
     state.day = data.date
     if (result?.error) throw result.error
   } else if (type === 'order') {
-    let clientId = data.client_id
-    if (clientId === '__new__') {
-      const clientName = String(data.client_name || '').trim()
-      if (!clientName) throw new Error('Digite o nome do novo cliente.')
-      const normalized = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase()
-      const existing = state.data.clients.find((item) => normalized(item.name) === normalized(clientName))
-      if (existing) clientId = existing.id
-      else {
-        const created = await checked(supabase.from('clients').insert({ name: clientName }).select('id').single())
-        clientId = created.id
-      }
-    }
-    if (!clientId) throw new Error('Selecione um cliente para abrir a comanda.')
-    await checked(supabase.from('orders').insert({ client_id: clientId, status: 'open' }))
+    const clientName = String(data.client_name || '').trim()
+    if (!clientName) throw new Error('Digite ou escolha o nome do cliente.')
+    const normalized = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase()
+    let client = state.data.clients.find((item) => item.id === data.client_id)
+      || state.data.clients.find((item) => normalized(item.name) === normalized(clientName))
+    if (!client) client = await checked(supabase.from('clients').insert({ name: clientName }).select('id, name').single())
+    await checked(supabase.from('orders').insert({ client_id: client.id, status: 'open' }))
   } else if (type === 'payment') {
     const order = byId(state.data.orders, data.order_id)
     const amount = Number(data.amount)
@@ -386,6 +381,18 @@ async function handleClick(event) {
     else if (action === 'new-game') openGameForm()
     else if (action === 'new-booking') openBookingForm()
     else if (action === 'new-order') openOrderForm()
+    else if (action === 'select-order-client') {
+      const client = byId(state.data.clients, id)
+      const input = document.querySelector('[data-order-client-search]')
+      const hidden = document.querySelector('#data-form input[name="client_id"]')
+      if (client && input && hidden) {
+        input.value = client.name
+        hidden.value = client.id
+        document.querySelectorAll('.client-picker-option').forEach((option) => option.classList.toggle('selected', option.dataset.id === client.id))
+        const hint = document.querySelector('[data-client-picker-hint]')
+        if (hint) hint.textContent = `Cliente selecionado: ${client.name}`
+      }
+    }
     else if (action === 'slot-book') openBookingForm(target.dataset.court, target.dataset.time)
     else if (action === 'booking-details') { const booking = byId(state.data.bookings, id); if (booking) openBookingDetails(booking) }
     else if (action === 'edit-client') openClientForm(byId(state.data.clients, id))
@@ -564,6 +571,22 @@ app.addEventListener('input', (event) => {
     const input = field?.querySelector('input[name="client_name"]')
     if (field) field.hidden = !isNew
     if (input) { input.disabled = !isNew; input.required = isNew; if (isNew) input.focus() }
+  }
+  if (event.target.matches('[data-order-client-search]')) {
+    const query = event.target.value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase()
+    const hidden = document.querySelector('#data-form input[name="client_id"]')
+    if (hidden) hidden.value = ''
+    let visible = 0
+    for (const option of document.querySelectorAll('.client-picker-option')) {
+      const name = option.dataset.clientName.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      const matches = name.includes(query)
+      option.hidden = !matches
+      if (matches) visible += 1
+    }
+    const empty = document.querySelector('[data-client-picker-empty]')
+    if (empty) empty.hidden = visible > 0 || !query
+    const hint = document.querySelector('[data-client-picker-hint]')
+    if (hint) hint.textContent = visible ? 'Toque em um nome para selecionar.' : (query ? 'Cliente nao encontrado. O cadastro sera criado ao abrir.' : 'Escolha um cliente cadastrado ou digite um nome novo.')
   }
   if (event.target.matches('[data-consumption-search]')) {
     const query = event.target.value.trim().toLocaleLowerCase()

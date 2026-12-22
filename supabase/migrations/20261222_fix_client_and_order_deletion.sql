@@ -26,3 +26,5 @@ end;
 $$;
 
 grant execute on function public.delete_client(uuid) to authenticated;
+
+notify pgrst, 'reload schema';

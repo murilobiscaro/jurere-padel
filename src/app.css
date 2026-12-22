@@ -455,3 +455,16 @@ tbody td { font-size: 16px; }
 
 .new-order-client-field[hidden] { display: none; }
 .new-order-client-field small { margin-top: 3px; color: #40574a; font-size: 13px; line-height: 1.4; }
+
+/* Busca de cliente para iniciar uma comanda */
+.client-picker-field { gap: 7px; }
+.client-picker-field input[data-order-client-search] { min-height: 50px; border: 2px solid #126b45; border-radius: 9px; padding: 0 13px; background: #fff; color: #14251d; font-size: 17px; }
+.client-picker-field input[data-order-client-search]::placeholder { color: #52665a; opacity: 1; }
+.client-picker-field small { color: #40574a; font-size: 13px; line-height: 1.4; }
+.client-picker-list { max-height: min(38vh, 270px); overflow-y: auto; display: grid; gap: 5px; padding: 2px 4px 2px 0; }
+.client-picker-option { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid #c8d8cd; border-radius: 8px; background: #f8fbf8; color: #14251d; text-align: left; }
+.client-picker-option strong { color: #123f28; font-size: 15px; }
+.client-picker-option span { color: #40574a; font-size: 13px; }
+.client-picker-option:hover, .client-picker-option.selected { border-color: #126b45; background: #e4f6e9; }
+.client-picker-option[hidden], .client-picker-empty[hidden] { display: none; }
+.client-picker-empty { margin: 0; padding: 13px; border-radius: 8px; background: #f5f8f5; color: #40574a; font-size: 14px; line-height: 1.5; }
