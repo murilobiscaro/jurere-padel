@@ -452,3 +452,6 @@ tbody td { font-size: 16px; }
   .command-client { font-size: 18px; }
   .command-card-total { font-size: 23px; }
 }
+
+.new-order-client-field[hidden] { display: none; }
+.new-order-client-field small { margin-top: 3px; color: #40574a; font-size: 13px; line-height: 1.4; }

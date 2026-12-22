@@ -242,10 +242,14 @@ function updateBookingPreview() {
   }
 }
 function openOrderForm() {
-  const suggestions = state.data.clients.map((client) => `<option value="${escapeHtml(client.name)}"></option>`).join('')
-  const contents = `<label class="form-field wide">Nome do cliente<input name="client_name" type="text" list="order-client-options" autocomplete="off" placeholder="Digite ou escolha um cliente" required><datalist id="order-client-options">${suggestions}</datalist><small>Se o nome ainda nao estiver cadastrado, o cadastro sera criado aqui.</small></label>`
-  showModal('Abrir comanda', 'Digite o nome de quem esta consumindo.', 'order', contents, 'Abrir comanda')
+  const options = state.data.clients
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    .map((client) => `<option value="${client.id}">${escapeHtml(client.name)}</option>`).join('')
+  const contents = `<label class="form-field wide">Cliente<select name="client_id" required><option value="">Escolha um cliente cadastrado</option>${options}<option value="__new__">Cadastrar novo cliente</option></select></label><label class="form-field wide new-order-client-field" data-new-order-client hidden>Nome do novo cliente<input name="client_name" type="text" autocomplete="name" placeholder="Digite o nome completo" disabled></label>`
+  showModal('Abrir comanda', 'Selecione um cliente cadastrado ou escolha cadastrar um novo.', 'order', contents, 'Abrir comanda')
 }
+
 function openOrderItemForm(orderId) {
   const products = state.data.products.filter((product) => product.active !== false)
   const order = byId(state.data.orders, orderId)
@@ -323,12 +327,20 @@ async function saveForm(form) {
     state.day = data.date
     if (result?.error) throw result.error
   } else if (type === 'order') {
-    const clientName = String(data.client_name || '').trim()
-    if (!clientName) throw new Error('Digite o nome do cliente para abrir a comanda.')
-    const normalized = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase()
-    let client = state.data.clients.find((item) => normalized(item.name) === normalized(clientName))
-    if (!client) client = await checked(supabase.from('clients').insert({ name: clientName }).select('id, name').single())
-    await checked(supabase.from('orders').insert({ client_id: client.id, status: 'open' }))
+    let clientId = data.client_id
+    if (clientId === '__new__') {
+      const clientName = String(data.client_name || '').trim()
+      if (!clientName) throw new Error('Digite o nome do novo cliente.')
+      const normalized = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase()
+      const existing = state.data.clients.find((item) => normalized(item.name) === normalized(clientName))
+      if (existing) clientId = existing.id
+      else {
+        const created = await checked(supabase.from('clients').insert({ name: clientName }).select('id').single())
+        clientId = created.id
+      }
+    }
+    if (!clientId) throw new Error('Selecione um cliente para abrir a comanda.')
+    await checked(supabase.from('orders').insert({ client_id: clientId, status: 'open' }))
   } else if (type === 'payment') {
     const order = byId(state.data.orders, data.order_id)
     const amount = Number(data.amount)
@@ -411,6 +423,15 @@ function openBookingDetails(booking) {
   const form = document.querySelector('#data-form'); form?.querySelector('.modal-actions')?.insertAdjacentHTML('afterbegin', `<button type="button" class="button secondary" data-action="edit-booking" data-id="${booking.id}">Editar</button><button type="button" class="button danger" data-action="cancel-booking" data-id="${booking.id}">Cancelar e liberar</button>`)
   form?.querySelector('button[type="submit"]')?.setAttribute('data-action', 'close-modal')
 }
+async function deleteClient(id) {
+  const client = byId(state.data.clients, id)
+  if (!client) return
+  if (!confirm(`Excluir o cliente ${client.name}? Reservas e jogos ficarao sem cliente vinculado; o historico das comandas sera mantido.`)) return
+  await checked(supabase.rpc('delete_client', { p_client_id: id }))
+  await loadData()
+  toast('Cliente excluido.')
+}
+
 async function deleteOrder(id) {
   const order = byId(state.data.orders, id)
   const clientName = byId(state.data.clients, order?.client_id)?.name || 'este cliente'
@@ -529,6 +550,13 @@ app.addEventListener('submit', async (event) => {
 })
 app.addEventListener('input', (event) => {
   if (event.target.matches('#data-form [name="start_time"]')) updateBookingPreview()
+  if (event.target.matches('#data-form [name="client_id"]')) {
+    const isNew = event.target.value === '__new__'
+    const field = document.querySelector('[data-new-order-client]')
+    const input = field?.querySelector('input[name="client_name"]')
+    if (field) field.hidden = !isNew
+    if (input) { input.disabled = !isNew; input.required = isNew; if (isNew) input.focus() }
+  }
   if (event.target.matches('[data-consumption-search]')) {
     const query = event.target.value.trim().toLocaleLowerCase()
     const rows = [...document.querySelectorAll('.consumption-row')]
@@ -551,6 +579,13 @@ app.addEventListener('input', (event) => {
   }
 })
 app.addEventListener('change', (event) => {
+  if (event.target.matches('#data-form [name="client_id"]')) {
+    const isNew = event.target.value === '__new__'
+    const field = document.querySelector('[data-new-order-client]')
+    const input = field?.querySelector('input[name="client_name"]')
+    if (field) field.hidden = !isNew
+    if (input) { input.disabled = !isNew; input.required = isNew; if (isNew) input.focus() }
+  }
   if (event.target.matches('#data-form [name="duration_minutes"], #data-form [name="start_time"]')) updateBookingPreview()
   if (event.target.matches('[data-day]')) { state.day = event.target.value || today(); render() }
   if (event.target.matches('[data-date-filter]')) { state.dateFilter = event.target.value; render() }
