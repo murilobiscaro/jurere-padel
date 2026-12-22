@@ -135,8 +135,8 @@ function renderClients() {
 }
 
 function renderGames() {
-  const rows = state.data.games.filter((game) => !state.search || (byId(state.data.clients, game.client_id)?.name || '').toLowerCase().includes(state.search.toLowerCase()))
-  return `${pageHeading('Jogos', 'Registre as partidas realizadas e, se quiser, lance na comanda.', actionButton('Registrar jogo', 'new-game'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} jogos registrados</div>${searchBox('Buscar por cliente')}</div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>DATA</th><th>CLIENTE</th><th>QUADRA</th><th>HORÁRIO</th><th>DURAÇÃO</th><th>VALOR</th><th></th></tr></thead><tbody>${rows.map((game) => `<tr><td>${dateBR(game.date)}</td><td>${escapeHtml(byId(state.data.clients, game.client_id)?.name || '—')}</td><td>${escapeHtml(byId(state.data.courts, game.court_id)?.name || '—')}</td><td>${time(game.start_time)}${game.end_time ? ` – ${time(game.end_time)}` : ''}</td><td>${game.hours}h</td><td><b>${money(game.price)}</b></td><td class="row-actions"><button data-action="edit-game" data-id="${game.id}">Editar</button><button class="danger-text" data-action="delete-game" data-id="${game.id}">Excluir</button></td></tr>`).join('')}</tbody></table></div>` : empty('⌁', 'Ainda não há jogos', 'Registre uma partida para manter o histórico do clube.', 'new-game', 'Registrar jogo')}</section>`
+  const rows = state.data.games.filter((game) => !state.search || `${byId(state.data.clients, game.client_id)?.name || ''} ${(game.players || []).join(' ')}`.toLocaleLowerCase().includes(state.search.toLocaleLowerCase()))
+  return `${pageHeading('Jogos', 'Registre partidas, jogadores e rateio do horário.', actionButton('Registrar jogo', 'new-game'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} jogos registrados</div>${searchBox('Buscar por jogador')}</div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>DATA</th><th>JOGADORES</th><th>QUADRA</th><th>HORÁRIO</th><th>DURAÇÃO</th><th>VALOR</th><th></th></tr></thead><tbody>${rows.map((game) => `<tr><td>${dateBR(game.date)}</td><td>${escapeHtml(game.players?.length ? game.players.join(', ') : byId(state.data.clients, game.client_id)?.name || '—')}</td><td>${escapeHtml(byId(state.data.courts, game.court_id)?.name || '—')}</td><td>${time(game.start_time)}${game.end_time ? ` – ${time(game.end_time)}` : ''}</td><td>${game.hours}h</td><td><b>${money(game.price)}</b></td><td class="row-actions"><button data-action="edit-game" data-id="${game.id}">Editar</button><button class="danger-text" data-action="delete-game" data-id="${game.id}">Excluir</button></td></tr>`).join('')}</tbody></table></div>` : empty('⌁', 'Ainda não há jogos', 'Registre uma partida para manter o histórico do clube.', 'new-game', 'Registrar jogo')}</section>`
 }
 
 function renderProducts() {
@@ -210,8 +210,36 @@ function openProductForm(row = null) {
 function openGameForm(row = null) {
   const courtOptions = state.data.courts.map((court) => [court.id, court.name])
   const clientOptions = [['', 'Sem cliente vinculado'], ...state.data.clients.map((client) => [client.id, client.name])]
-  const options = `${field('Data', 'date', 'date', row?.date || state.day, { required: true })}${field('Horário inicial', 'start_time', 'time', row?.start_time || '08:00', { required: true })}${field('Quadra', 'court_id', 'select', row?.court_id || courtOptions[0]?.[0], { required: true, items: courtOptions.length ? courtOptions : [['', 'Cadastre uma quadra']] })}${field('Duração (horas)', 'hours', 'number', row?.hours || 1, { required: true, min: 0.5, step: 0.5 })}${field('Valor (R$)', 'price', 'number', row?.price || 0, { required: true, min: 0, step: '0.01' })}${field('Cliente', 'client_id', 'select', row?.client_id || '', { items: clientOptions, wide: true })}${field('Observações', 'notes', 'textarea', row?.notes, { wide: true })}${field('Adicionar o valor a uma comanda', 'add_to_order', 'checkbox', false, { wide: true })}<input type="hidden" name="id" value="${row?.id || ''}">`
-  showModal(row ? 'Editar jogo' : 'Registrar jogo', 'Registre a partida. O horário final é calculado pela duração.', 'game', options)
+  const players = Array.isArray(row?.players) ? row.players.join(', ') : ''
+  const options = `${field('Data', 'date', 'date', row?.date || state.day, { required: true })}${field('Horário inicial', 'start_time', 'time', row?.start_time || '08:00', { required: true })}${field('Quadra', 'court_id', 'select', row?.court_id || courtOptions[0]?.[0], { required: true, items: courtOptions.length ? courtOptions : [['', 'Cadastre uma quadra']] })}${field('Duração (horas)', 'hours', 'number', row?.hours || 1, { required: true, min: 0.5, step: 0.5 })}${field('Valor total do horário (R$)', 'price', 'number', row?.price || 0, { required: true, min: 0, step: '0.01' })}${field('Jogadores (separe os nomes por vírgula)', 'players', 'textarea', players, { wide: true, placeholder: 'Ex.: Ana, Bruno, Carla' })}${field('Cliente responsável pela comanda', 'client_id', 'select', row?.client_id || '', { items: clientOptions, wide: true })}${field('Pessoas que dividem o valor', 'split_count', 'number', row?.players?.length || 1, { required: true, min: 1, max: 99, step: 1 })}<div class="booking-end-preview wide" data-split-preview></div>${row ? '' : field('Adicionar o rateio à comanda', 'add_to_order', 'checkbox', false, { wide: true })}${field('Observações', 'notes', 'textarea', row?.notes, { wide: true })}<input type="hidden" name="id" value="${row?.id || ''}">`
+  showModal(row ? 'Editar jogo' : 'Registrar jogo', 'Horários que se sobrepõem na mesma quadra serão bloqueados. Informe os jogadores e, se quiser, lance o rateio em uma comanda.', 'game', options)
+  const splitInput = document.querySelector('#data-form[data-form="game"] [name="split_count"]')
+  if (splitInput) splitInput.dataset.autoFromPlayers = 'true'
+  updateGameSplitPreview()
+}
+function splitPriceCents(price, people) {
+  const totalCents = Math.round(Number(price || 0) * 100)
+  const count = Math.max(1, Math.trunc(Number(people) || 1))
+  const base = Math.floor(totalCents / count)
+  const remainder = totalCents % count
+  return Array.from({ length: count }, (_, index) => base + (index < remainder ? 1 : 0))
+}
+function updateGameSplitPreview() {
+  const form = document.querySelector('#data-form[data-form="game"]')
+  const preview = form?.querySelector('[data-split-preview]')
+  if (!form || !preview) return
+  const price = Number(form.elements.price.value)
+  const count = Number(form.elements.split_count.value)
+  if (!Number.isFinite(price) || price < 0 || !Number.isInteger(count) || count < 1 || count > 99) {
+    preview.textContent = 'Informe o valor total e de 1 a 99 pessoas para calcular o rateio.'
+    preview.classList.add('invalid')
+    return
+  }
+  const shares = splitPriceCents(price, count)
+  const grouped = [...new Set(shares)]
+    .map((cents) => `${money(cents / 100)} para ${shares.filter((share) => share === cents).length} pessoa(s)`)
+  preview.textContent = `Rateio: ${grouped.join(' + ')} · Total ${money(price)}`
+  preview.classList.remove('invalid')
 }
 function bookingDurationMinutes(startTime, endTime) {
   const [sh, sm] = time(startTime).split(':').map(Number)
@@ -311,18 +339,38 @@ async function saveForm(form) {
   } else if (type === 'game') {
     const hours = Number(data.hours)
     const startTime = time(data.start_time)
-    const payload = { date: data.date, start_time: startTime, end_time: calculateEndTime(startTime, Math.round(hours * 60)), court_id: data.court_id, hours, price: Number(data.price), client_id: data.client_id || null, notes: data.notes || null }
-    let game
-    if (data.id) { await checked(supabase.from('games').update(payload).eq('id', data.id)); game = { id: data.id, ...payload } }
-    else { game = await checked(supabase.from('games').insert(payload).select().single()) }
-    if (form.elements.add_to_order?.checked && payload.client_id) await addGameToOrder(game, payload.client_id)
+    const endTime = calculateEndTime(startTime, Math.round(hours * 60))
+    const price = Number(String(data.price ?? '').replace(',', '.'))
+    const splitCount = Number(data.split_count)
+    const players = String(data.players || '').split(/[\n,;]/).map((name) => name.trim()).filter(Boolean)
+    if (!data.court_id) throw new Error('Selecione uma quadra para registrar o jogo.')
+    if (!Number.isFinite(price) || price < 0) throw new Error('Informe um valor total válido para o horário.')
+    if (!Number.isInteger(splitCount) || splitCount < 1 || splitCount > 99) throw new Error('Escolha de 1 a 99 pessoas para dividir o valor.')
+    const candidate = { id: data.id || null, court_id: data.court_id, date: data.date, start_time: startTime, end_time: endTime }
+    if (hasBookingConflict([...state.data.bookings, ...state.data.games], candidate)) throw new Error('Conflito: este horário já está ocupado nesta quadra por uma reserva ou jogo.')
+    const addToOrder = Boolean(form.elements.add_to_order?.checked && !data.id)
+    if (addToOrder && !data.client_id) throw new Error('Selecione o cliente responsável para adicionar o rateio à comanda.')
+    await checked(supabase.rpc('save_game', {
+      p_game_id: data.id || null,
+      p_court_id: data.court_id,
+      p_client_id: data.client_id || null,
+      p_date: data.date,
+      p_start_time: `${startTime}:00`,
+      p_end_time: `${endTime}:00`,
+      p_hours: hours,
+      p_price: price,
+      p_players: players,
+      p_notes: String(data.notes || '').trim() || null,
+      p_split_count: splitCount,
+      p_add_to_order: addToOrder,
+    }))
   } else if (type === 'booking') {
     if (!data.court_id) throw new Error('Selecione uma quadra para salvar a reserva.')
     const startTime = time(data.start_time)
     const durationMinutes = Number(data.duration_minutes)
     const endTime = calculateEndTime(startTime, durationMinutes)
     const candidate = { id: data.id || null, court_id: data.court_id, date: data.date, start_time: startTime, end_time: endTime }
-    if (hasBookingConflict(state.data.bookings, candidate)) throw new Error('Conflito: este horário já está reservado nesta quadra.')
+    if (hasBookingConflict([...state.data.bookings, ...state.data.games], candidate)) throw new Error('Conflito: este horário já está ocupado nesta quadra por uma reserva ou jogo.')
     const args = { p_booking_id: data.id || null, p_court_id: data.court_id, p_client_id: data.client_id || null, p_date: data.date, p_start_time: `${startTime}:00`, p_duration_minutes: durationMinutes, p_notes: String(data.notes || '').trim() || null }
     const result = await checked(supabase.rpc('save_booking', args))
     state.day = data.date
@@ -352,11 +400,6 @@ async function saveForm(form) {
     closeModal()
     toast(`Salvo no banco, mas houve erro ao atualizar a tela: ${friendlyError(loadError)}`, true)
   }
-}
-async function addGameToOrder(game, clientId) {
-  let order = state.data.orders.find((item) => item.client_id === clientId && item.status !== 'paid' && item.status !== 'cancelled')
-  if (!order) order = await checked(supabase.from('orders').insert({ client_id: clientId, status: 'open' }).select().single())
-  await checked(supabase.from('order_items').insert({ order_id: order.id, item_type: 'game', reference_id: game.id, description: `Jogo · ${dateBR(game.date)}`, unit_price: game.price, quantity: 1 }))
 }
 async function checked(query) { const result = await query; if (result?.error) throw result.error; return result?.data }
 
@@ -544,6 +587,20 @@ app.addEventListener('submit', async (event) => {
 })
 app.addEventListener('input', (event) => {
   if (event.target.matches('#data-form [name="start_time"]')) updateBookingPreview()
+  if (event.target.matches('#data-form[data-form="game"] [name="players"]')) {
+    const form = event.target.form
+    const splitInput = form?.elements.split_count
+    if (splitInput?.dataset.autoFromPlayers === 'true') {
+      const count = String(event.target.value).split(/[\n,;]/).map((name) => name.trim()).filter(Boolean).length
+      splitInput.value = String(Math.max(1, count))
+    }
+    updateGameSplitPreview()
+  }
+  if (event.target.matches('#data-form[data-form="game"] [name="split_count"]')) {
+    event.target.dataset.autoFromPlayers = 'false'
+    updateGameSplitPreview()
+  }
+  if (event.target.matches('#data-form[data-form="game"] [name="price"]')) updateGameSplitPreview()
   if (event.target.matches('#data-form [name="client_id"]')) {
     const isNew = event.target.value === '__new__'
     const field = document.querySelector('[data-new-order-client]')
@@ -597,6 +654,7 @@ app.addEventListener('change', (event) => {
     if (input) { input.disabled = !isNew; input.required = isNew; if (isNew) input.focus() }
   }
   if (event.target.matches('#data-form [name="duration_minutes"], #data-form [name="start_time"]')) updateBookingPreview()
+  if (event.target.matches('#data-form[data-form="game"] [name="price"], #data-form[data-form="game"] [name="split_count"]')) updateGameSplitPreview()
   if (event.target.matches('[data-day]')) { state.day = event.target.value || today(); render() }
   if (event.target.matches('[data-date-filter]')) { state.dateFilter = event.target.value; render() }
 })

@@ -42,10 +42,10 @@ O workflow roda os testes, gera o site e publica o diretório `dist`. Para repos
 
 - Início com visão rápida de reservas do dia, clientes, comandas abertas e quadras.
 - Clientes: cadastrar, editar, excluir e pesquisar por nome/telefone.
-- Jogos: registrar, editar e excluir partidas; opcionalmente lançar o valor em comanda.
+- Jogos: registrar vários jogadores, editar e excluir partidas; dividir o valor do horário por pessoa e lançar as partes em uma comanda.
 - Produtos e bebidas: cadastrar, editar, atualizar preços, pesquisar e ativar/desativar.
 - Comandas: criar por cliente, adicionar produtos/jogos, ajustar quantidades, calcular total, registrar pagamentos parciais ou totais, cancelar e filtrar por cliente/data.
-- Agenda: grade de 30 minutos, reservas das 00:00 às 23:59 (mesmo dia, de 30 minutos até 24 horas), prévia do horário final durante a seleção, seleção de quadra, checagem de conflitos no cliente e validação transacional no banco. Cancelar uma reserva libera o horário.
+- Agenda: grade de 30 minutos, reservas das 00:00 às 23:59 (mesmo dia, de 30 minutos até 24 horas), prévia do horário final durante a seleção, seleção de quadra e bloqueio transacional de sobreposição entre reservas e jogos na mesma quadra. Cancelar uma reserva libera o horário.
 - Histórico: consulta simples de reservas, jogos e comandas com filtro por cliente e data.
 
 O esquema inicial semeia quatro quadras (Quadra 1–4). Se o clube tiver outra quantidade, ajuste os registros em `courts` no Supabase. Reservas estão disponíveis entre 00:00 e 23:59 do mesmo dia; altere a função `save_booking` em `supabase/schema.sql` para mudar essa janela.
