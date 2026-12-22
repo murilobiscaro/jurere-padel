@@ -76,7 +76,7 @@ create index if not exists order_items_order_idx on public.order_items(order_id)
 
 create table if not exists public.payments (
   id uuid primary key default gen_random_uuid(),
-  order_id uuid not null references public.orders(id) on delete restrict,
+  order_id uuid not null references public.orders(id) on delete cascade,
   amount numeric(10,2) not null check (amount > 0),
   method text not null check (method in ('pix', 'debit', 'credit', 'cash', 'other')),
   created_at timestamptz not null default now()
@@ -201,6 +201,8 @@ drop policy if exists orders_read_team on public.orders;
 create policy orders_read_team on public.orders for select to authenticated using (auth.uid() is not null);
 drop policy if exists orders_create_team on public.orders;
 create policy orders_create_team on public.orders for insert to authenticated with check (auth.uid() is not null and status = 'open');
+drop policy if exists orders_delete_team on public.orders;
+create policy orders_delete_team on public.orders for delete to authenticated using (auth.uid() is not null);
 drop policy if exists order_items_team_access on public.order_items;
 drop policy if exists order_items_read_team on public.order_items;
 drop policy if exists order_items_insert_open on public.order_items;
@@ -221,7 +223,7 @@ create policy bookings_read_team on public.bookings for select to authenticated 
 
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.clients, public.courts, public.products, public.games, public.order_items to authenticated;
-grant select, insert on public.orders to authenticated;
+grant select, insert, delete on public.orders to authenticated;
 grant select on public.bookings, public.payments to authenticated;
 grant execute on function public.save_booking(uuid, uuid, uuid, date, time, integer, text) to authenticated;
 grant execute on function public.cancel_booking(uuid) to authenticated;
