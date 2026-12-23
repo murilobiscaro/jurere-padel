@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { calculateEndTime, hasBookingConflict } from './domain.js'
 
 const env = import.meta.env
-const logoUrl = `${env.BASE_URL}jurere-padel-logo.svg`
+const logoUrl = `${env.BASE_URL}jurere-padel-logo.png`
 const supabaseUrl = env.VITE_SUPABASE_URL
 const supabaseKey = env.VITE_SUPABASE_ANON_KEY
 const configured = Boolean(supabaseUrl && supabaseKey)
