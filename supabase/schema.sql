@@ -7,6 +7,7 @@ create table if not exists public.clients (
   name text not null check (length(trim(name)) > 0),
   phone text,
   notes text,
+  playing_category text check (playing_category is null or playing_category in ('Open', '2', '3', '4', '5', '6', 'Iniciante')),
   created_at timestamptz not null default now()
 );
 

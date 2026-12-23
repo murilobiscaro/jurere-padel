@@ -41,7 +41,7 @@ O workflow roda os testes, gera o site e publica o diretório `dist`. Para repos
 ## Funcionalidades
 
 - Início com visão rápida de reservas do dia, clientes, comandas abertas e quadras.
-- Clientes: cadastrar, editar, excluir e pesquisar por nome/telefone.
+- Clientes: cadastrar, editar, excluir e pesquisar por nome/categoria; categoria esportiva opcional entre Open, 2, 3, 4, 5, 6 e Iniciante.
 - Jogos: registrar, editar e excluir partidas; adicionar vários clientes responsáveis e dividir o valor do horário, lançando uma parte em cada comanda individual.
 - Produtos e bebidas: cadastrar, editar, atualizar preços, pesquisar, ativar/desativar e organizar por bebidas, alimentos, acessórios, outros ou horário de quadra.
 - Comandas: criar por cliente, adicionar produtos/jogos, ajustar quantidades, calcular total, registrar pagamentos parciais ou totais, cancelar e filtrar por cliente/data.

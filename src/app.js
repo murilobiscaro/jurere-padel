@@ -114,7 +114,6 @@ function renderHome() {
         <strong class="command-client">${escapeHtml(clientName)}</strong>
         <span class="command-card-details" data-command-items>${quantity} ${quantity === 1 ? 'item' : 'itens'} na comanda</span>
         <span class="command-card-total" data-command-total>${money(orderTotal(order.id))}</span>
-        <span class="command-card-hint">Toque para ver a comanda</span>
       </button>
       <div class="command-actions"><button class="button primary command-add" data-action="add-order-item" data-id="${order.id}"><span class="button-plus">+</span> Adicionar consumo</button><button class="button secondary command-finish" data-action="review-order" data-id="${order.id}">Finalizar</button></div>
     </article>`
@@ -130,8 +129,8 @@ function renderHome() {
 }
 
 function renderClients() {
-  const rows = state.data.clients.filter((client) => client.name.toLowerCase().includes(state.search.toLowerCase()) || (client.phone || '').includes(state.search))
-  return `${pageHeading('Clientes', 'Uma base simples para cuidar bem de cada partida.', actionButton('Novo cliente', 'new-client'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} ${rows.length === 1 ? 'cliente' : 'clientes'}</div>${searchBox('Buscar por nome ou telefone')}</div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>CLIENTE</th><th>TELEFONE</th><th>OBSERVAÇÕES</th><th></th></tr></thead><tbody>${rows.map((row) => `<tr><td><div class="person-cell"><span class="avatar soft">${escapeHtml(row.name[0]?.toUpperCase() || 'C')}</span><b>${escapeHtml(row.name)}</b></div></td><td>${escapeHtml(row.phone || '—')}</td><td class="muted-cell">${escapeHtml(row.notes || '—')}</td><td class="row-actions"><button data-action="edit-client" data-id="${row.id}" aria-label="Editar">Editar</button><button class="danger-text" data-action="delete-client" data-id="${row.id}" aria-label="Excluir">Excluir</button></td></tr>`).join('')}</tbody></table></div>` : empty('♙', 'Nenhum cliente encontrado', 'Cadastre o primeiro cliente ou ajuste a busca.', 'new-client', 'Cadastrar cliente')}</section>`
+  const rows = state.data.clients.filter((client) => client.name.toLowerCase().includes(state.search.toLowerCase()) || (client.playing_category || '').toLowerCase().includes(state.search.toLowerCase()))
+  return `${pageHeading('Clientes', 'Uma base simples para cuidar bem de cada partida.', actionButton('Novo cliente', 'new-client'))}<section class="panel data-panel"><div class="table-toolbar"><div class="result-count">${rows.length} ${rows.length === 1 ? 'cliente' : 'clientes'}</div>${searchBox('Buscar por nome ou categoria')}</div>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>CLIENTE</th><th>CATEGORIA</th><th></th></tr></thead><tbody>${rows.map((row) => `<tr><td><div class="person-cell"><span class="avatar soft">${escapeHtml(row.name[0]?.toUpperCase() || 'C')}</span><b>${escapeHtml(row.name)}</b></div></td><td>${escapeHtml(row.playing_category || '—')}</td><td class="row-actions"><button data-action="edit-client" data-id="${row.id}" aria-label="Editar">Editar</button><button class="danger-text" data-action="delete-client" data-id="${row.id}" aria-label="Excluir">Excluir</button></td></tr>`).join('')}</tbody></table></div>` : empty('♙', 'Nenhum cliente encontrado', 'Cadastre o primeiro cliente ou ajuste a busca.', 'new-client', 'Cadastrar cliente')}</section>`
 }
 
 function renderGames() {
@@ -202,7 +201,7 @@ function showModal(title, subtitle, formType, contents, submitLabel = 'Salvar') 
 function closeModal() { state.modal = ''; const root = document.querySelector('#modal-root'); if (root) root.innerHTML = '' }
 
 function openClientForm(row = null) {
-  showModal(row ? 'Editar cliente' : 'Novo cliente', 'Informações para identificar e atender melhor.', 'client', `${field('Nome completo', 'name', 'text', row?.name, { required: true, wide: true, placeholder: 'Ex.: Marina Costa' })}${field('Telefone', 'phone', 'tel', row?.phone, { placeholder: '(00) 00000-0000' })}${field('Observações', 'notes', 'textarea', row?.notes, { wide: true, placeholder: 'Preferências, nível de jogo...' })}<input type="hidden" name="id" value="${row?.id || ''}">`)
+  showModal(row ? 'Editar cliente' : 'Novo cliente', 'Informe o nome e a categoria em que o atleta joga.', 'client', `${field('Nome completo', 'name', 'text', row?.name, { required: true, wide: true, placeholder: 'Ex.: Marina Costa' })}${field('Categoria do atleta', 'playing_category', 'select', row?.playing_category || '', { wide: true, items: [['', 'Sem categoria'], ['Open', 'Open'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6'], ['Iniciante', 'Iniciante']] })}<input type="hidden" name="id" value="${row?.id || ''}">`)
 }
 function openProductForm(row = null) {
   showModal(row ? 'Editar produto' : 'Novo produto', 'Cadastre itens para adicionar às comandas.', 'product', `${field('Nome do produto', 'name', 'text', row?.name, { required: true, wide: true })}${field('Categoria', 'category', 'select', row?.category || 'Bebidas', { required: true, items: [['Bebidas', 'Bebidas'], ['Alimentos', 'Alimentos'], ['Acessórios', 'Acessórios'], ['Outros', 'Outros'], ['Horário quadra', 'Horário quadra']] })}${field('Preço', 'price', 'number', row?.price ?? 0, { required: true, step: '0.01', min: '0' })}${field('Disponível para venda', 'active', 'checkbox', row?.active !== false, { wide: true })}<input type="hidden" name="id" value="${row?.id || ''}">`)
@@ -371,7 +370,7 @@ async function saveForm(form) {
   if (type === 'client') {
     const name = String(data.name || '').trim()
     if (!name) throw new Error('Informe o nome completo do cliente.')
-    const payload = { name, phone: String(data.phone || '').trim() || null, notes: String(data.notes || '').trim() || null }
+    const payload = { name, playing_category: data.playing_category || null }
     const query = data.id
       ? supabase.from('clients').update(payload).eq('id', data.id).select('id').single()
       : supabase.from('clients').insert(payload).select('id').single()
