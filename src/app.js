@@ -315,12 +315,21 @@ function openOrderForm() {
 }
 
 function openOrderItemForm(orderId) {
-  const products = state.data.products.filter((product) => product.active !== false)
+  const categoryOrder = ['Bebidas', 'Alimentos', 'Acessórios', 'Outros']
+  const products = state.data.products
+    .filter((product) => product.active !== false)
+    .sort((a, b) => {
+      const categoryRank = (category) => {
+        const index = categoryOrder.indexOf(category || 'Outros')
+        return index < 0 ? categoryOrder.length - 1 : index
+      }
+      return categoryRank(a.category) - categoryRank(b.category) || a.name.localeCompare(b.name, 'pt-BR')
+    })
   const order = byId(state.data.orders, orderId)
   const rows = products.map((product) => {
     const quantity = state.data.items.filter((line) => line.order_id === orderId && line.item_type === 'product' && line.reference_id === product.id).reduce((sum, line) => sum + Number(line.quantity || 0), 0)
     return `<div class="consumption-row" data-product-name="${escapeHtml(product.name.toLocaleLowerCase())}" data-product-id="${product.id}">
-      <div class="consumption-product"><b>${escapeHtml(product.name)}</b><span>${escapeHtml(product.category || 'Produto')}</span><strong class="consumption-price">${money(product.price)}</strong></div>
+      <div class="consumption-product"><b>${escapeHtml(product.name)}</b><strong class="consumption-price">${money(product.price)}</strong></div>
       <div class="consumption-controls"><button type="button" data-action="consumption-quantity" data-order="${orderId}" data-product="${product.id}" data-delta="-1" aria-label="Retirar ${escapeHtml(product.name)}">&minus;</button><span data-quantity-for="${product.id}" aria-live="polite">${quantity}</span><button type="button" data-action="consumption-quantity" data-order="${orderId}" data-product="${product.id}" data-delta="1" aria-label="Adicionar ${escapeHtml(product.name)}">+</button></div>
     </div>`
   }).join('')

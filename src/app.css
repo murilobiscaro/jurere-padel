@@ -469,3 +469,15 @@ tbody td { font-size: 16px; }
 .client-picker-option:hover, .client-picker-option.selected { border-color: #126b45; background: #e4f6e9; }
 .client-picker-option[hidden], .client-picker-empty[hidden] { display: none; }
 .client-picker-empty { margin: 0; padding: 13px; border-radius: 8px; background: #f5f8f5; color: #40574a; font-size: 14px; line-height: 1.5; }
+
+/* Produtos na comanda: nome e valor cabem na caixa também em telas estreitas. */
+#data-form[data-form="order-consumption"] .consumption-row { min-height: 60px; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 8px 10px; }
+#data-form[data-form="order-consumption"] .consumption-product { min-width: 0; gap: 2px; }
+#data-form[data-form="order-consumption"] .consumption-product b { line-height: 1.25; }
+#data-form[data-form="order-consumption"] .consumption-price { line-height: 1.2; }
+#data-form[data-form="order-consumption"] .consumption-controls { flex: 0 0 auto; }
+@media (max-width: 760px) {
+  #data-form[data-form="order-consumption"] .consumption-row { min-height: 58px; gap: 8px; padding: 7px 9px; }
+  #data-form[data-form="order-consumption"] .consumption-product b { font-size: 14px; }
+  #data-form[data-form="order-consumption"] .consumption-price { font-size: 14px; }
+}
