@@ -486,3 +486,7 @@ tbody td { font-size: 16px; }
 @media (max-width: 760px) {
   .person-cell b { font-size: 16px; }
 }
+
+#data-form[data-form="order-consumption"] .consumption-category { display: grid; gap: 6px; }
+#data-form[data-form="order-consumption"] .consumption-category[hidden] { display: none; }
+#data-form[data-form="order-consumption"] .consumption-category h3 { margin: 5px 0 1px; padding: 6px 9px; border-radius: 7px; background: #eaf4ef; color: #145940; font-size: 13px; font-weight: 800; }

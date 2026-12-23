@@ -205,7 +205,7 @@ function openClientForm(row = null) {
   showModal(row ? 'Editar cliente' : 'Novo cliente', 'Informações para identificar e atender melhor.', 'client', `${field('Nome completo', 'name', 'text', row?.name, { required: true, wide: true, placeholder: 'Ex.: Marina Costa' })}${field('Telefone', 'phone', 'tel', row?.phone, { placeholder: '(00) 00000-0000' })}${field('Observações', 'notes', 'textarea', row?.notes, { wide: true, placeholder: 'Preferências, nível de jogo...' })}<input type="hidden" name="id" value="${row?.id || ''}">`)
 }
 function openProductForm(row = null) {
-  showModal(row ? 'Editar produto' : 'Novo produto', 'Cadastre itens para adicionar às comandas.', 'product', `${field('Nome do produto', 'name', 'text', row?.name, { required: true, wide: true })}${field('Categoria', 'category', 'select', row?.category || 'Bebidas', { required: true, items: [['Bebidas', 'Bebidas'], ['Alimentos', 'Alimentos'], ['Acessórios', 'Acessórios'], ['Outros', 'Outros']] })}${field('Preço', 'price', 'number', row?.price ?? 0, { required: true, step: '0.01', min: '0' })}${field('Disponível para venda', 'active', 'checkbox', row?.active !== false, { wide: true })}<input type="hidden" name="id" value="${row?.id || ''}">`)
+  showModal(row ? 'Editar produto' : 'Novo produto', 'Cadastre itens para adicionar às comandas.', 'product', `${field('Nome do produto', 'name', 'text', row?.name, { required: true, wide: true })}${field('Categoria', 'category', 'select', row?.category || 'Bebidas', { required: true, items: [['Bebidas', 'Bebidas'], ['Alimentos', 'Alimentos'], ['Acessórios', 'Acessórios'], ['Outros', 'Outros'], ['Horário quadra', 'Horário quadra']] })}${field('Preço', 'price', 'number', row?.price ?? 0, { required: true, step: '0.01', min: '0' })}${field('Disponível para venda', 'active', 'checkbox', row?.active !== false, { wide: true })}<input type="hidden" name="id" value="${row?.id || ''}">`)
 }
 function openGameForm(row = null) {
   const courtOptions = state.data.courts.map((court) => [court.id, court.name])
@@ -315,26 +315,32 @@ function openOrderForm() {
 }
 
 function openOrderItemForm(orderId) {
-  const categoryOrder = ['Bebidas', 'Alimentos', 'Acessórios', 'Outros']
+  const categoryOrder = ['Bebidas', 'Alimentos', 'Acessórios', 'Outros', 'Horário quadra']
   const products = state.data.products
     .filter((product) => product.active !== false)
     .sort((a, b) => {
+      const normalizedCategory = (category) => categoryOrder.includes(category) ? category : 'Outros'
       const categoryRank = (category) => {
-        const index = categoryOrder.indexOf(category || 'Outros')
+        const index = categoryOrder.indexOf(normalizedCategory(category || 'Outros'))
         return index < 0 ? categoryOrder.length - 1 : index
       }
       return categoryRank(a.category) - categoryRank(b.category) || a.name.localeCompare(b.name, 'pt-BR')
     })
   const order = byId(state.data.orders, orderId)
-  const rows = products.map((product) => {
+  const productRow = (product) => {
     const quantity = state.data.items.filter((line) => line.order_id === orderId && line.item_type === 'product' && line.reference_id === product.id).reduce((sum, line) => sum + Number(line.quantity || 0), 0)
     return `<div class="consumption-row" data-product-name="${escapeHtml(product.name.toLocaleLowerCase())}" data-product-id="${product.id}">
       <div class="consumption-product"><b>${escapeHtml(product.name)}</b><strong class="consumption-price">${money(product.price)}</strong></div>
       <div class="consumption-controls"><button type="button" data-action="consumption-quantity" data-order="${orderId}" data-product="${product.id}" data-delta="-1" aria-label="Retirar ${escapeHtml(product.name)}">&minus;</button><span data-quantity-for="${product.id}" aria-live="polite">${quantity}</span><button type="button" data-action="consumption-quantity" data-order="${orderId}" data-product="${product.id}" data-delta="1" aria-label="Adicionar ${escapeHtml(product.name)}">+</button></div>
     </div>`
+  }
+  const groupedRows = categoryOrder.map((category) => {
+    const categoryProducts = products.filter((product) => (categoryOrder.includes(product.category) ? product.category : 'Outros') === category)
+    if (!categoryProducts.length) return ''
+    return `<section class="consumption-category" data-consumption-category><h3>${category}</h3>${categoryProducts.map(productRow).join('')}</section>`
   }).join('')
   const contents = products.length
-    ? `<label class="consumption-search"><span>Buscar produto</span><input type="search" data-consumption-search placeholder="Digite o nome do produto" autocomplete="off"></label><input type="hidden" name="order_id" value="${orderId}"><div class="consumption-list">${rows}<p class="consumption-no-results" data-consumption-no-results hidden>Nenhum produto encontrado.</p></div><p class="consumption-help">As quantidades ficam salvas automaticamente.</p>`
+    ? `<label class="consumption-search"><span>Buscar produto</span><input type="search" data-consumption-search placeholder="Digite o nome do produto" autocomplete="off"></label><input type="hidden" name="order_id" value="${orderId}"><div class="consumption-list">${groupedRows}<p class="consumption-no-results" data-consumption-no-results hidden>Nenhum produto encontrado.</p></div><p class="consumption-help">As quantidades ficam salvas automaticamente.</p>`
     : `<input type="hidden" name="order_id" value="${orderId}"><div class="consumption-empty">Nenhum produto ativo cadastrado. Cadastre produtos antes de adicionar consumo.</div>`
   showModal('Adicionar consumo', `Comanda ${escapeHtml(order?.number || orderId.slice(0, 6))} - quantidades salvas automaticamente`, 'order-consumption', contents, 'Fechar')
 }
@@ -676,12 +682,15 @@ app.addEventListener('input', (event) => {
   }
   if (event.target.matches('[data-consumption-search]')) {
     const query = event.target.value.trim().toLocaleLowerCase()
-    const rows = [...document.querySelectorAll('.consumption-row')]
     let visible = 0
-    for (const row of rows) {
-      const matches = row.dataset.productName.includes(query)
-      row.hidden = !matches
-      if (matches) visible += 1
+    for (const category of document.querySelectorAll('[data-consumption-category]')) {
+      let categoryVisible = 0
+      for (const row of category.querySelectorAll('.consumption-row')) {
+        const matches = row.dataset.productName.includes(query)
+        row.hidden = !matches
+        if (matches) { visible += 1; categoryVisible += 1 }
+      }
+      category.hidden = categoryVisible === 0
     }
     const emptyState = document.querySelector('[data-consumption-no-results]')
     if (emptyState) emptyState.hidden = visible > 0
