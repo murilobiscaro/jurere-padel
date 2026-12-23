@@ -17,6 +17,7 @@ const navItems = [
 const state = { page: 'home', user: null, recoveringPassword: false, data: emptyData(), modal: '', selectedOrder: null, day: today(), search: '', dateFilter: '' }
 let toastTimer = null
 let lastUserId = null
+const pendingConsumptionChanges = new Map()
 
 function emptyData() { return { clients: [], courts: [], products: [], bookings: [], games: [], orders: [], items: [], payments: [] } }
 function today() { return localDate(new Date()) }
@@ -523,7 +524,7 @@ async function handleClick(event) {
     }
     else if (action === 'pay-order') openPaymentForm(byId(state.data.orders, id))
     else if (action === 'review-order') openOrderReview(id)
-    else if (action === 'consumption-quantity') await changeConsumptionQuantity(target.dataset.order, target.dataset.product, Number(target.dataset.delta), target)
+    else if (action === 'consumption-quantity') changeConsumptionQuantity(target.dataset.order, target.dataset.product, Number(target.dataset.delta), target)
     else if (action === 'quantity') await changeQuantity(id, Number(target.dataset.delta))
     else if (action === 'remove-item') await removeRow('order_items', id, 'Remover este item da comanda?')
     else if (action === 'cancel-order') { if (confirm('Cancelar esta comanda?')) { await checked(supabase.rpc('cancel_order', { p_order_id: id })); await loadData() } }
@@ -553,44 +554,78 @@ async function removeRow(table, id, question) {
   await loadData()
   toast('Registro removido.')
 }
-async function changeConsumptionQuantity(orderId, productId, delta, target) {
+function changeConsumptionQuantity(orderId, productId, delta, target) {
   const order = byId(state.data.orders, orderId)
   const product = byId(state.data.products, productId)
   if (!order || !['open', 'partial'].includes(order.status)) throw new Error('Esta comanda ja foi encerrada.')
   if (!product || product.active === false) throw new Error('Este produto nao esta disponivel.')
+  const key = `${orderId}:${productId}`
+  const pending = pendingConsumptionChanges.get(key)
   const matches = state.data.items.filter((line) => line.order_id === orderId && line.item_type === 'product' && line.reference_id === productId)
-  const current = matches.reduce((sum, line) => sum + Number(line.quantity || 0), 0)
+  const current = pending?.quantity ?? matches.reduce((sum, line) => sum + Number(line.quantity || 0), 0)
   const next = Math.max(0, current + delta)
   if (next === current) return
   const row = target.closest('.consumption-row')
+  const change = pending || { orderId, productId, row, quantity: current, timer: null, saving: false }
+  change.quantity = next
+  change.row = row
+  pendingConsumptionChanges.set(key, change)
   row?.classList.add('is-saving')
-  row?.querySelectorAll('button').forEach((button) => { button.disabled = true })
+  const display = row?.querySelector(`[data-quantity-for="${productId}"]`)
+  if (display) display.textContent = String(next)
+  if (change.timer) window.clearTimeout(change.timer)
+  if (!change.saving) change.timer = window.setTimeout(() => savePendingConsumptionChange(key), 1200)
+}
+
+async function savePendingConsumptionChange(key) {
+  const change = pendingConsumptionChanges.get(key)
+  if (!change || change.saving) return
+  change.saving = true
+  change.timer = null
+  const savedQuantity = change.quantity
   try {
-    if (next === 0) {
-      for (const line of matches) await checked(supabase.from('order_items').delete().eq('id', line.id))
-      state.data.items = state.data.items.filter((line) => !matches.some((match) => match.id === line.id))
-    } else if (matches.length) {
-      const [primary, ...duplicates] = matches
-      const updated = await checked(supabase.from('order_items').update({ quantity: next }).eq('id', primary.id).select().single())
-      for (const line of duplicates) await checked(supabase.from('order_items').delete().eq('id', line.id))
-      state.data.items = state.data.items.filter((line) => !duplicates.some((duplicate) => duplicate.id === line.id)).map((line) => line.id === primary.id ? updated : line)
-    } else {
-      const inserted = await checked(supabase.from('order_items').insert({ order_id: orderId, item_type: 'product', reference_id: product.id, description: product.name, unit_price: product.price, quantity: next }).select().single())
-      state.data.items.push(inserted)
-    }
-    const display = document.querySelector(`[data-quantity-for="${productId}"]`)
-    if (display) display.textContent = String(next)
-    const card = document.querySelector(`.command-card[data-order-id="${orderId}"]`)
-    if (card) {
-      const itemCount = state.data.items.filter((line) => line.order_id === orderId).reduce((sum, line) => sum + Number(line.quantity || 0), 0)
-      const itemsLabel = card.querySelector('[data-command-items]')
-      const totalLabel = card.querySelector('[data-command-total]')
-      if (itemsLabel) itemsLabel.textContent = `${itemCount} ${itemCount === 1 ? 'item' : 'itens'} na comanda`
-      if (totalLabel) totalLabel.textContent = money(orderTotal(orderId))
-    }
+    await persistConsumptionQuantity(change.orderId, change.productId, savedQuantity)
+  } catch (error) {
+    toast(friendlyError(error), true)
+    const matches = state.data.items.filter((line) => line.order_id === change.orderId && line.item_type === 'product' && line.reference_id === change.productId)
+    const display = document.querySelector(`[data-quantity-for="${change.productId}"]`)
+    if (display) display.textContent = String(matches.reduce((sum, line) => sum + Number(line.quantity || 0), 0))
+    change.row?.classList.remove('is-saving')
+    pendingConsumptionChanges.delete(key)
   } finally {
-    row?.classList.remove('is-saving')
-    row?.querySelectorAll('button').forEach((button) => { button.disabled = false })
+    change.saving = false
+    if (pendingConsumptionChanges.get(key) !== change) return
+    if (change.quantity !== savedQuantity) {
+      change.timer = window.setTimeout(() => savePendingConsumptionChange(key), 1200)
+    } else {
+      pendingConsumptionChanges.delete(key)
+      change.row?.classList.remove('is-saving')
+    }
+  }
+}
+
+async function persistConsumptionQuantity(orderId, productId, next) {
+  const product = byId(state.data.products, productId)
+  const matches = state.data.items.filter((line) => line.order_id === orderId && line.item_type === 'product' && line.reference_id === productId)
+  if (next === 0) {
+    for (const line of matches) await checked(supabase.from('order_items').delete().eq('id', line.id))
+    state.data.items = state.data.items.filter((line) => !matches.some((match) => match.id === line.id))
+  } else if (matches.length) {
+    const [primary, ...duplicates] = matches
+    const updated = await checked(supabase.from('order_items').update({ quantity: next }).eq('id', primary.id).select().single())
+    for (const line of duplicates) await checked(supabase.from('order_items').delete().eq('id', line.id))
+    state.data.items = state.data.items.filter((line) => !duplicates.some((duplicate) => duplicate.id === line.id)).map((line) => line.id === primary.id ? updated : line)
+  } else {
+    const inserted = await checked(supabase.from('order_items').insert({ order_id: orderId, item_type: 'product', reference_id: product.id, description: product.name, unit_price: product.price, quantity: next }).select().single())
+    state.data.items.push(inserted)
+  }
+  const card = document.querySelector(`.command-card[data-order-id="${orderId}"]`)
+  if (card) {
+    const itemCount = state.data.items.filter((line) => line.order_id === orderId).reduce((sum, line) => sum + Number(line.quantity || 0), 0)
+    const itemsLabel = card.querySelector('[data-command-items]')
+    const totalLabel = card.querySelector('[data-command-total]')
+    if (itemsLabel) itemsLabel.textContent = `${itemCount} ${itemCount === 1 ? 'item' : 'itens'} na comanda`
+    if (totalLabel) totalLabel.textContent = money(orderTotal(orderId))
   }
 }
 

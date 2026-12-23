@@ -494,6 +494,16 @@ tbody td { font-size: 16px; }
 .brand { padding-left: 7px; padding-right: 7px; }
 .mobile-brand .brand-logo { width: 128px; }
 
+@media (min-width: 761px) {
+  .brand-logo { width: 105px; }
+}
+@media (max-width: 760px) {
+  .topbar { position: relative; }
+  .mobile-brand { width: 100%; justify-content: center; }
+  .mobile-brand .brand-logo { width: 74px; max-height: 42px; object-fit: contain; }
+  .consumption-controls button:disabled { opacity: 1; cursor: pointer; }
+}
+
 #data-form[data-form="order-consumption"] .consumption-category { display: grid; gap: 6px; }
 #data-form[data-form="order-consumption"] .consumption-category[hidden] { display: none; }
 #data-form[data-form="order-consumption"] .consumption-category h3 { margin: 5px 0 1px; padding: 6px 9px; border-radius: 7px; background: #eaf4ef; color: #145940; font-size: 13px; font-weight: 800; }
