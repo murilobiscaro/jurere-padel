@@ -481,3 +481,8 @@ tbody td { font-size: 16px; }
   #data-form[data-form="order-consumption"] .consumption-product b { font-size: 14px; }
   #data-form[data-form="order-consumption"] .consumption-price { font-size: 14px; }
 }
+
+.person-cell b { font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .person-cell b { font-size: 16px; }
+}
