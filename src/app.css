@@ -487,9 +487,12 @@ tbody td { font-size: 16px; }
   .person-cell b { font-size: 16px; }
 }
 
-.command-card-top { padding: 6px 8px; border: 1px solid #9acdb0; border-radius: 8px; background: #dff3e6; }
+.command-card-top { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .command-card-top .command-number { color: #145940; font-size: 11px; font-weight: 800; }
 #data-form[data-form="order-consumption"] .consumption-list { max-height: none; overflow: visible; }
+.brand-logo { display: block; width: 200px; height: auto; max-width: 100%; }
+.brand { padding-left: 7px; padding-right: 7px; }
+.mobile-brand .brand-logo { width: 128px; }
 
 #data-form[data-form="order-consumption"] .consumption-category { display: grid; gap: 6px; }
 #data-form[data-form="order-consumption"] .consumption-category[hidden] { display: none; }
