@@ -61,7 +61,7 @@ function icon(name) {
   const paths = {
     home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/>',
     clients: '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
-    games: '<ellipse cx="10" cy="9" rx="5.5" ry="7.5" transform="rotate(28 10 9)"/><path d="m13 15 6 6M7 6l6 6m-2-8-4 7m7-3-7 4"/>',
+    games: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.7c4.6 1.7 7.2 5.8 7.2 10.3 0 1.1-.2 2.1-.5 3.1M18.4 5.7c-4.6 1.7-7.2 5.8-7.2 10.3 0 1.1.2 2.1.5 3.1"/>',
     products: '<path d="M8 3h8m-7 0v4l-3 3v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V10l-3-3V3M7 11h10"/>',
     orders: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6m-6 4h3"/>',
     schedule: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-12 4h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>',
