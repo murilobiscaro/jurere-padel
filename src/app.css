@@ -556,6 +556,16 @@ tbody td { font-size: 16px; }
   .order-line> b { font-size: 13px; }
   .quantity-control { gap: 5px; }
   .schedule-note { overflow-wrap: anywhere; }
+  .mobile-card-table tbody { gap: 7px; }
+  .mobile-card-table tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; padding: 5px 10px; }
+  .mobile-card-table tbody td { display: grid; align-content: start; justify-content: start; gap: 2px; padding: 5px 0; border-bottom: 0; text-align: left; font-size: 12px; line-height: 1.25; }
+  .mobile-card-table tbody td::before { flex: none; color: #819087; font-size: 9px; line-height: 1.2; }
+  .mobile-card-table tbody td.row-actions { grid-column: 1 / -1; justify-content: flex-end; align-items: center; flex-direction: row; padding-top: 4px; margin-top: 2px; border-top: 1px solid #f0f2f0; }
+  .mobile-card-table .row-actions button { min-height: 28px; padding: 3px 7px; font-size: 11px; }
+  .mobile-client-table tbody td:first-child { grid-column: 1 / -1; }
+  .mobile-client-table .person-cell { justify-content: flex-start; }
+  .mobile-client-table .person-cell b { text-align: left; }
+  .mobile-client-table tbody td.row-actions { grid-column: 2; }
 }
 
 #data-form[data-form="order-consumption"] .consumption-category { display: grid; gap: 6px; }
