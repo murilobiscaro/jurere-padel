@@ -341,7 +341,6 @@ function openOrderItemForm(orderId) {
       }
       return categoryRank(a.category) - categoryRank(b.category) || a.name.localeCompare(b.name, 'pt-BR')
     })
-  const order = byId(state.data.orders, orderId)
   const productRow = (product) => {
     const quantity = state.data.items.filter((line) => line.order_id === orderId && line.item_type === 'product' && line.reference_id === product.id).reduce((sum, line) => sum + Number(line.quantity || 0), 0)
     return `<div class="consumption-row" data-product-name="${escapeHtml(product.name.toLocaleLowerCase())}" data-product-id="${product.id}">
@@ -354,10 +353,11 @@ function openOrderItemForm(orderId) {
     if (!categoryProducts.length) return ''
     return `<section class="consumption-category" data-consumption-category><h3>${category}</h3>${categoryProducts.map(productRow).join('')}</section>`
   }).join('')
-  const contents = products.length
-    ? `<label class="consumption-search"><span>Buscar produto</span><input type="search" data-consumption-search placeholder="Digite o nome do produto" autocomplete="off"></label><input type="hidden" name="order_id" value="${orderId}"><div class="consumption-list">${groupedRows}<p class="consumption-no-results" data-consumption-no-results hidden>Nenhum produto encontrado.</p></div><p class="consumption-help">As quantidades ficam salvas automaticamente.</p>`
-    : `<input type="hidden" name="order_id" value="${orderId}"><div class="consumption-empty">Nenhum produto ativo cadastrado. Cadastre produtos antes de adicionar consumo.</div>`
-  showModal('Adicionar consumo', `Comanda ${escapeHtml(order?.number || orderId.slice(0, 6))} - quantidades salvas automaticamente`, 'order-consumption', contents, 'Fechar')
+  const extraConsumption = `<section class="consumption-extra" data-consumption-extra><label>Consumo avulso<input name="extra_description" type="text" maxlength="120" placeholder="Ex.: item fora do cardápio" autocomplete="off"></label><label>Valor (R$)<input name="extra_amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00"></label><button type="button" class="button primary" data-action="save-extra-consumption" data-order="${orderId}">Salvar</button></section>`
+  const contents = `<input type="hidden" name="order_id" value="${orderId}">${extraConsumption}${products.length
+    ? `<label class="consumption-search"><span>Buscar produto</span><input type="search" data-consumption-search placeholder="Digite o nome do produto" autocomplete="off"></label><div class="consumption-list">${groupedRows}<p class="consumption-no-results" data-consumption-no-results hidden>Nenhum produto encontrado.</p></div>`
+    : '<div class="consumption-empty">Nenhum produto ativo cadastrado.</div>'}`
+  showModal('Adicionar consumo', '', 'order-consumption', contents, 'Fechar')
 }
 function openOrderReview(orderId) {
   const order = byId(state.data.orders, orderId)
@@ -539,6 +539,7 @@ async function handleClick(event) {
     else if (action === 'pay-order') openPaymentForm(byId(state.data.orders, id))
     else if (action === 'review-order') openOrderReview(id)
     else if (action === 'consumption-quantity') changeConsumptionQuantity(target.dataset.order, target.dataset.product, Number(target.dataset.delta), target)
+    else if (action === 'save-extra-consumption') await saveExtraConsumption(target.dataset.order, target)
     else if (action === 'quantity') await changeQuantity(id, Number(target.dataset.delta))
     else if (action === 'remove-item') await removeRow('order_items', id, 'Remover este item da comanda?')
     else if (action === 'cancel-order') { if (confirm('Cancelar esta comanda?')) { await checked(supabase.rpc('cancel_order', { p_order_id: id })); await loadData() } }
@@ -568,6 +569,40 @@ async function removeRow(table, id, question) {
   await loadData()
   toast('Registro removido.')
 }
+async function saveExtraConsumption(orderId, target) {
+  const order = byId(state.data.orders, orderId)
+  if (!order || !['open', 'partial'].includes(order.status)) throw new Error('Esta comanda já foi encerrada.')
+  const section = target.closest('[data-consumption-extra]')
+  const descriptionInput = section?.querySelector('[name="extra_description"]')
+  const amountInput = section?.querySelector('[name="extra_amount"]')
+  const description = descriptionInput?.value.trim() || ''
+  const amount = Number(amountInput?.value)
+  if (!description) { descriptionInput?.focus(); throw new Error('Digite o nome do consumo avulso.') }
+  if (!Number.isFinite(amount) || amount <= 0) { amountInput?.focus(); throw new Error('Informe um valor maior que zero.') }
+  target.disabled = true
+  const label = target.textContent
+  target.textContent = 'Salvando...'
+  try {
+    const inserted = await checked(supabase.from('order_items').insert({ order_id: orderId, item_type: 'product', reference_id: null, description, unit_price: amount, quantity: 1 }).select().single())
+    state.data.items.push(inserted)
+    descriptionInput.value = ''
+    amountInput.value = ''
+    descriptionInput.focus()
+    const card = document.querySelector(`.command-card[data-order-id="${orderId}"]`)
+    if (card) {
+      const itemCount = state.data.items.filter((line) => line.order_id === orderId).reduce((sum, line) => sum + Number(line.quantity || 0), 0)
+      const itemsLabel = card.querySelector('[data-command-items]')
+      const totalLabel = card.querySelector('[data-command-total]')
+      if (itemsLabel) itemsLabel.textContent = `${itemCount} ${itemCount === 1 ? 'item' : 'itens'} na comanda`
+      if (totalLabel) totalLabel.textContent = money(orderTotal(orderId))
+    }
+    toast('Consumo avulso adicionado à comanda.')
+  } finally {
+    target.disabled = false
+    target.textContent = label
+  }
+}
+
 function changeConsumptionQuantity(orderId, productId, delta, target) {
   const order = byId(state.data.orders, orderId)
   const product = byId(state.data.products, productId)
