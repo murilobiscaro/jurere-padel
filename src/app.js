@@ -57,7 +57,18 @@ function setFormError(form, message = '') {
   box.textContent = message
   box.hidden = !message
 }
-function icon(text) { return `<span class="nav-icon" aria-hidden="true">${text}</span>` }
+function icon(name) {
+  const paths = {
+    home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/>',
+    clients: '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    games: '<ellipse cx="10" cy="9" rx="5.5" ry="7.5" transform="rotate(28 10 9)"/><path d="m13 15 6 6M7 6l6 6m-2-8-4 7m7-3-7 4"/>',
+    products: '<path d="M8 3h8m-7 0v4l-3 3v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V10l-3-3V3M7 11h10"/>',
+    orders: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6m-6 4h3"/>',
+    schedule: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-12 4h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>',
+    history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2M4 4v5h5"/>',
+  }
+  return `<span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name] || ''}</svg></span>`
+}
 
 async function loadData() {
   if (!supabase || !state.user) return
@@ -87,7 +98,7 @@ function render() {
   if (!configured) return renderSetup()
   if (!state.user) return renderLogin()
   const active = navItems.find(([id]) => id === state.page)
-  app.innerHTML = `<aside class="sidebar"><a href="#home" class="brand" aria-label="Jurerê Padel"><img class="brand-logo" src="${logoUrl}" alt="Jurerê Padel"></a><div class="side-label">MENU PRINCIPAL</div><nav>${navItems.map(([id, label, glyph]) => `<button class="nav-link ${state.page === id ? 'active' : ''}" data-page="${id}">${icon(glyph)}<span>${label}</span>${id === 'orders' && openOrdersCount() ? `<i>${openOrdersCount()}</i>` : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="club-chip"><span class="status-dot"></span><span><b>Clube Jurere</b><small>Operação ativa</small></span></div><button class="user-row" data-action="logout"><span class="avatar">${escapeHtml((state.user.email || 'U')[0].toUpperCase())}</span><span class="user-info"><b>${escapeHtml(state.user.email || 'Equipe')}</b><small>Sair da conta</small></span><span class="logout-icon">↗</span></button></div></aside><main class="main-area"><header class="topbar"><div class="mobile-brand"><img class="brand-logo" src="${logoUrl}" alt="Jurerê Padel"></div><div class="breadcrumbs">Clube <span>/</span> <b>${active[1]}</b></div><div class="topbar-right"><span class="today-label">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</span><button class="icon-button" aria-label="Notificações">♧</button><span class="avatar top-avatar">${escapeHtml((state.user.email || 'U')[0].toUpperCase())}</span></div></header><section class="page-content">${renderPage()}</section></main><div class="toast" role="status"></div><div id="modal-root"></div>`
+  app.innerHTML = `<aside class="sidebar"><a href="#home" class="brand" aria-label="Jurerê Padel"><img class="brand-logo" src="${logoUrl}" alt="Jurerê Padel"></a><div class="side-label">MENU PRINCIPAL</div><nav>${navItems.map(([id, label]) => `<button class="nav-link ${state.page === id ? 'active' : ''}" data-page="${id}">${icon(id)}<span>${label}</span>${id === 'orders' && openOrdersCount() ? `<i>${openOrdersCount()}</i>` : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div class="club-chip"><span class="status-dot"></span><span><b>Clube Jurere</b><small>Operação ativa</small></span></div><button class="user-row" data-action="logout"><span class="avatar">${escapeHtml((state.user.email || 'U')[0].toUpperCase())}</span><span class="user-info"><b>${escapeHtml(state.user.email || 'Equipe')}</b><small>Sair da conta</small></span><span class="logout-icon">↗</span></button></div></aside><main class="main-area"><header class="topbar"><div class="mobile-brand"><img class="brand-logo" src="${logoUrl}" alt="Jurerê Padel"></div><div class="breadcrumbs">Clube <span>/</span> <b>${active[1]}</b></div><div class="topbar-right"><span class="today-label">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</span><button class="icon-button" aria-label="Notificações">♧</button><span class="avatar top-avatar">${escapeHtml((state.user.email || 'U')[0].toUpperCase())}</span></div></header><section class="page-content">${renderPage()}</section></main><div class="toast" role="status"></div><div id="modal-root"></div>`
 }
 
 function pageHeading(title, subtitle, action = '') { return `<div class="page-heading"><div><span class="eyebrow">JURERÊ PADEL · OPERAÇÃO</span><h1>${title}</h1><p>${subtitle}</p></div>${action}</div>` }
