@@ -512,6 +512,52 @@ tbody td { font-size: 16px; }
   .main-area { padding-top: 56px; }
 }
 
+.mobile-schedule { display: none; }
+@media (max-width: 760px) {
+  .page-content:has(.mobile-card-table) .page-heading { align-items: flex-start; gap: 8px; }
+  .page-content:has(.mobile-card-table) .page-heading > div { min-width: 0; }
+  .page-content:has(.mobile-card-table) .page-heading h1 { font-size: clamp(20px, 6vw, 24px); overflow-wrap: anywhere; }
+  .page-content:has(.mobile-card-table) .page-heading > .button { flex: 0 0 auto; min-height: 36px; padding: 0 9px; font-size: 10px; }
+  .data-panel { min-width: 0; }
+  .table-toolbar { min-width: 0; padding-left: 12px; padding-right: 12px; }
+  .mobile-card-table { overflow: hidden; padding: 0 9px 8px; }
+  .mobile-card-table table { width: 100%; table-layout: fixed; white-space: normal; }
+  .mobile-card-table thead { display: none; }
+  .mobile-card-table tbody { display: grid; gap: 9px; }
+  .mobile-card-table tbody tr { display: flex; flex-direction: column; min-width: 0; padding: 5px 11px; border: 1px solid #e3ebe5; border-radius: 10px; background: #fff; box-shadow: 0 2px 8px #193c2808; }
+  .mobile-card-table tbody tr:hover { background: #fff; }
+  .mobile-card-table tbody td { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-width: 0; padding: 7px 0; border-bottom: 1px solid #f0f2f0; font-size: 13px; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+  .mobile-card-table tbody td::before { content: attr(data-label); flex: 0 0 76px; color: #7a8980; font-size: 10px; font-weight: 700; text-align: left; }
+  .mobile-card-table tbody td[data-label=""]::before { display: none; }
+  .mobile-card-table tbody td.row-actions { justify-content: flex-end; gap: 5px; padding: 5px 0 2px; border-bottom: 0; }
+  .mobile-card-table .row-actions button { min-height: 32px; padding: 5px 9px; font-size: 12px; }
+  .mobile-card-table .person-cell { min-width: 0; flex: 1; justify-content: flex-end; gap: 7px; }
+  .mobile-card-table .person-cell b { font-size: 14px; text-align: right; overflow-wrap: anywhere; }
+  .mobile-card-table .person-cell .avatar { width: 28px; height: 28px; }
+  .toolbar-filters { flex-wrap: wrap; }
+  .schedule-tools { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .schedule-panel { overflow: hidden; }
+  .desktop-schedule { display: none; }
+  .mobile-schedule { display: grid; gap: 7px; padding: 9px; }
+  .mobile-schedule-slot { display: grid; grid-template-columns: 45px minmax(0, 1fr); align-items: stretch; gap: 7px; }
+  .mobile-schedule-time { display: flex; align-items: flex-start; padding-top: 10px; color: #42614e; font-size: 12px; }
+  .mobile-schedule-courts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 5px; min-width: 0; }
+  .mobile-court-slot { display: grid; gap: 3px; min-width: 0; min-height: 43px; padding: 6px 8px; border: 1px solid #dce8df; border-radius: 8px; background: #f5faf6; color: #38624a; text-align: left; }
+  .mobile-court-slot b { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+  .mobile-court-slot span { overflow: hidden; color: #557562; font-size: 10px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+  .mobile-court-slot.is-booked { border-color: #b9d8c3; background: #e3f1e7; color: #225b3c; }
+  .mobile-court-slot.is-booked span { color: #386c4c; }
+  .order-layout { min-width: 0; }
+  .order-lines, .order-summary { min-width: 0; padding: 14px 12px; }
+  .order-line { grid-template-columns: minmax(0, 1fr) 76px 64px 18px; gap: 5px; }
+  .order-line>div:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .order-line>div:first-child b { font-size: 13px; }
+  .order-line small { font-size: 10px; }
+  .order-line> b { font-size: 13px; }
+  .quantity-control { gap: 5px; }
+  .schedule-note { overflow-wrap: anywhere; }
+}
+
 #data-form[data-form="order-consumption"] .consumption-category { display: grid; gap: 6px; }
 #data-form[data-form="order-consumption"] .consumption-category[hidden] { display: none; }
 #data-form[data-form="order-consumption"] .consumption-category h3 { margin: 5px 0 1px; padding: 6px 9px; border-radius: 7px; background: #eaf4ef; color: #145940; font-size: 13px; font-weight: 800; }
